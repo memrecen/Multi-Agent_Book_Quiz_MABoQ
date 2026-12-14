@@ -36,11 +36,20 @@ class ChapterAnalysis(BaseModel):
     setting: str
     emotions: list[str]
     possible_lesson: str = ""
+    key_quotes: list[str] = []
 
 
 class MainCharacter(BaseModel):
     name: str
     role: str
+
+
+class SectionSummary(BaseModel):
+    summary: str
+    characters: list[CharacterTrait]
+    key_events: list[str]
+    key_details: list[str]
+    themes_or_lessons: list[str] = []
 
 
 class GlobalAnalysis(BaseModel):

@@ -1,0 +1,98 @@
+[
+  {
+    "id": 1,
+    "level": "recall",
+    "text": "What color is Peter's jacket?",
+    "reference_answer": "Blue",
+    "evidence": "It was a blue jacket with brass buttons, quite new.",
+    "chapter": 1,
+    "is_detail": true,
+    "evidence_verified": true,
+    "review_ok": true,
+    "review_note": ""
+  },
+  {
+    "id": 2,
+    "level": "inference",
+    "text": "Why do you think Peter was so scared when he met Mr. McGregor?",
+    "reference_answer": "Because Mr. McGregor was angry and chasing him, (optional: he was afraid of being caught.)",
+    "evidence": "MR. McGREGOR was on his hands and knees planting out young cabbages, but he jumped up and ran after Peter, waving a rake and calling out, 'Stop thief!'",
+    "chapter": 1,
+    "is_detail": false,
+    "evidence_verified": true,
+    "review_ok": true,
+    "review_note": ""
+  },
+  {
+    "id": 3,
+    "level": "theme_emotion",
+    "text": "How did Peter feel when he lost his shoes and got caught in the net?",
+    "reference_answer": "Frightened and upset, (optional: he cried big tears.)",
+    "evidence": "PETER gave himself up for lost, and cried big tears;",
+    "chapter": 1,
+    "is_detail": false,
+    "evidence_verified": true,
+    "review_ok": true,
+    "review_note": ""
+  },
+  {
+    "id": 4,
+    "level": "recall",
+    "text": "What did the old mouse carry to her family?",
+    "reference_answer": "Carry peas and beans",
+    "evidence": "An old mouse was running in and out over the stone door-step, carrying peas and beans to her family in the wood.",
+    "chapter": 2,
+    "is_detail": true,
+    "evidence_verified": true,
+    "review_ok": true,
+    "review_note": ""
+  },
+  {
+    "id": 5,
+    "level": "comprehension",
+    "text": "What happened after Peter saw Mr. McGregor hoeing onions?",
+    "reference_answer": "Peter slipped underneath the gate",
+    "evidence": "MR. McGREGOR caught sight of him at the corner, but Peter did not care. He slipped underneath the gate, and was safe at last in the wood outside the garden.",
+    "chapter": 2,
+    "is_detail": false,
+    "evidence_verified": true,
+    "review_ok": true,
+    "review_note": ""
+  },
+  {
+    "id": 6,
+    "level": "inference",
+    "text": "Why did Peter think it best to go away without speaking to the cat?",
+    "reference_answer": "He had heard about cats from his cousin, little Benjamin Bunny",
+    "evidence": "Peter thought it best to go away without speaking to her; he had heard about cats from his cousin, little Benjamin Bunny.",
+    "chapter": 2,
+    "is_detail": false,
+    "evidence_verified": true,
+    "review_ok": true,
+    "review_note": ""
+  },
+  {
+    "id": 7,
+    "level": "recall",
+    "text": "What did Peter's mother give him to help him feel better?",
+    "reference_answer": "Camomile tea",
+    "evidence": "His mother put him to bed, and made some camomile tea;",
+    "chapter": 3,
+    "is_detail": true,
+    "evidence_verified": true,
+    "review_ok": true,
+    "review_note": ""
+  },
+  {
+    "id": 8,
+    "level": "comprehension",
+    "text": "What happened to Peter after he ate too much in the garden?",
+    "reference_answer": "Peter was not very well during the evening",
+    "evidence": "I am sorry to say that Peter was not very well during the evening in consequence of having eaten too much in Mr. McGregor's garden.",
+    "chapter": 3,
+    "is_detail": false,
+    "evidence_verified": true,
+    "review_ok": true,
+    "review_note": ""
+  }
+]

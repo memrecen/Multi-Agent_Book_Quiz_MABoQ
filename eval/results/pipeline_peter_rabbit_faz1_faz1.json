@@ -1,0 +1,132 @@
+{
+  "slug": "peter_rabbit_faz1",
+  "tag": "faz1",
+  "profile_metrics": {
+    "title": "The Tale of Peter Rabbit",
+    "chunk_count": 3,
+    "chunk_word_counts": {
+      "per_chunk": [
+        511,
+        533,
+        65
+      ],
+      "total_words": 1109,
+      "min_words": 65,
+      "max_words": 533,
+      "avg_words": 369.7
+    },
+    "context_usage": {
+      "chapter_analyses_chars": 3965,
+      "chapter_analyses_est_tokens": 991.2,
+      "global_prompt_est_tokens": 1152.0,
+      "num_ctx": 6144,
+      "ctx_ratio": 0.1613,
+      "global_prompt_ctx_ratio": 0.1875
+    },
+    "character_verification": {
+      "global_main_characters": {
+        "total": 3,
+        "exact_verified": 3,
+        "exact_rate": 1.0,
+        "part_verified": 3,
+        "part_rate": 1.0,
+        "unverified": []
+      },
+      "chapter_characters": {
+        "total": 10,
+        "exact_verified": 10,
+        "exact_rate": 1.0,
+        "part_verified": 10,
+        "part_rate": 1.0,
+        "unverified": []
+      }
+    },
+    "key_details_verification": {
+      "total": 3,
+      "exact_in_book_count": 1,
+      "exact_in_book_rate": 0.3333,
+      "grounded_count": 3,
+      "grounded_rate": 1.0,
+      "token_coverage_avg": 0.8492,
+      "grounded_threshold": 0.7,
+      "details": [
+        {
+          "text": "Peter loses his shoes and gets caught in a gooseberry net.",
+          "exact_in_book": false,
+          "token_coverage": 0.7143,
+          "grounded": true,
+          "ungrounded_tokens": [
+            "loses",
+            "gets"
+          ]
+        },
+        {
+          "text": "Peter's sisters have bread and milk and blackberries for supper.",
+          "exact_in_book": false,
+          "token_coverage": 0.8333,
+          "grounded": true,
+          "ungrounded_tokens": [
+            "sisters"
+          ]
+        },
+        {
+          "text": "NOW run along, and don't get into mischief.",
+          "exact_in_book": true,
+          "token_coverage": 1.0,
+          "grounded": true,
+          "ungrounded_tokens": []
+        }
+      ]
+    },
+    "missing_or_empty_fields": {
+      "chapter_missing_or_empty_count": 0,
+      "chapter_issues": [],
+      "chapter_empty_possible_lesson_count": 0,
+      "global_missing_or_empty_count": 0,
+      "global_issues": [],
+      "total_missing_or_empty_count": 0
+    }
+  },
+  "question_metrics": {
+    "total_questions": 8,
+    "level_distribution": {
+      "recall": 3,
+      "inference": 2,
+      "theme_emotion": 1,
+      "comprehension": 2
+    },
+    "quota": {
+      "recall": 3,
+      "comprehension": 2,
+      "inference": 2,
+      "theme_emotion": 1
+    },
+    "quota_diff": {
+      "recall": 0,
+      "comprehension": 0,
+      "inference": 0,
+      "theme_emotion": 0
+    },
+    "evidence_verified_flag_count": 8,
+    "evidence_verified_flag_rate": 1.0,
+    "evidence_reverified_count": 8,
+    "evidence_reverified_rate": 1.0,
+    "short_evidence_threshold": 5,
+    "short_evidence_count": 0,
+    "short_evidence_ids": [],
+    "duplicate_evidence_jaccard_threshold": 0.6,
+    "duplicate_evidence_count": 0,
+    "duplicate_evidence_pairs": [],
+    "yes_no_question_count": 0,
+    "yes_no_question_ids": [],
+    "max_reference_answer_words": 15,
+    "long_reference_answer_count": 0,
+    "long_reference_answer_ids": [],
+    "long_reference_answer_without_optional_count": 0,
+    "long_reference_answer_without_optional_ids": [],
+    "review_failed_leaked_count": 0,
+    "review_failed_leaked_ids": [],
+    "review_field_missing_count": 0,
+    "review_field_missing_ids": []
+  }
+}

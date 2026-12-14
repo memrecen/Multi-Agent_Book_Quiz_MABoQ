@@ -1,5 +1,6 @@
-Below are analyses of consecutive passages of one children's book.
-Combine them into one book-level analysis. Use only the information given.
+Below are analyses of consecutive passages or sections of one children's book.
+Combine them into one book-level analysis. Use ONLY the information given.
+Do not invent any character, event, or detail that is not present in the analyses.
 
 Return JSON with exactly these keys:
 {
@@ -7,7 +8,7 @@ Return JSON with exactly these keys:
   "main_characters": [{"name": "", "role": ""}],
   "main_idea": "one sentence",
   "central_message": "the lesson or feeling the author wants to give",
-  "key_details": ["3-5 specific details someone would only know if they read the book (names, colors, objects, places)"]
+  "key_details": ["3-5 specific details anchored in the exact names, objects, places, colors, or phrases from the analyses/key_quotes"]
 }
 
 PASSAGE ANALYSES:

@@ -1,15 +1,26 @@
-You are a children's book analyst. Read the passage below and produce JSON
-based ONLY on this text. Do not add any information that is not in the passage.
+You are a children's book analyst. Read the PASSAGE below and produce JSON
+based ONLY on this PASSAGE. Do not invent facts, characters, or events that are
+not in the PASSAGE.
+
+Use PREVIOUS_CONTEXT ONLY as a reference to resolve pronouns (he, she, they) or
+character names that continue from earlier passages. DO NOT summarize or repeat
+events from PREVIOUS_CONTEXT.
+
+Use character names exactly as they appear in the book.
 
 Return JSON with exactly these keys:
 {
-  "summary": "3-4 sentences",
+  "summary": "3-4 sentences about PASSAGE only",
   "characters": [{"name": "", "trait": ""}],
-  "events": ["short, ordered event items"],
+  "events": ["short, ordered event items from PASSAGE only"],
   "setting": "",
   "emotions": ["emotions that stand out in this passage"],
-  "possible_lesson": "a message this passage may carry, or empty string"
+  "possible_lesson": "a message this passage may carry, or empty string",
+  "key_quotes": ["2-3 short verbatim phrases (4-12 words) copied EXACTLY from PASSAGE for key names, objects, places, or events"]
 }
+
+PREVIOUS_CONTEXT (reference only):
+{{previous_context}}
 
 PASSAGE:
 {{chapter_text}}

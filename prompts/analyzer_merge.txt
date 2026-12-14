@@ -1,0 +1,15 @@
+Below are analyses of consecutive passages from one section of a children's book.
+Merge them into a single concise section summary. Use ONLY the information given.
+Preserve exact character names and concrete details (objects, places, colors, quotes).
+
+Return JSON with exactly these keys:
+{
+  "summary": "4-5 sentences covering this section in order",
+  "characters": [{"name": "", "trait": ""}],
+  "key_events": ["4-6 short, ordered major events from this section"],
+  "key_details": ["3-5 specific details or verbatim phrases from the section analyses"],
+  "themes_or_lessons": ["1-3 recurring feelings, ideas, or lessons shown in this section"]
+}
+
+SECTION ANALYSES:
+{{section_analyses}}
