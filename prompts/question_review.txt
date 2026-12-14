@@ -4,15 +4,23 @@ PASSAGE (the only source of truth):
 {{chapter_text}}
 
 QUESTION: {{question}}
+LEVEL: {{level}}
 REFERENCE ANSWER: {{reference_answer}}
 QUOTED EVIDENCE: {{evidence}}
 
-Check:
+Check ALL of the following strictly:
 1. Can the question be answered from the passage? (For "what would you do"
    questions: does the passage describe the situation?)
 2. Does the question avoid assuming anything that is NOT in the passage?
 3. Does the reference answer agree with the passage and actually answer the question?
-4. Does the quoted evidence support the reference answer?
+4. Does the quoted evidence alone support the reference answer?
+5. Does the question match its labeled LEVEL?
+   - "recall": asks for an explicit fact/detail (name, color, object, place, number).
+   - "comprehension": asks why something happened or what happened next.
+   - "inference": asks why a character acted a certain way or what the reader would do.
+   - "theme_emotion": asks how a character felt or what lesson the passage shows.
+6. Does the question avoid leaking or giving away the reference answer inside the question text?
+7. Is the question open-ended (NOT a yes/no question)?
 
 Return ONLY JSON: {"ok": true, "problem": ""}
-If any check fails, set "ok" to false and describe the problem in one sentence.
+If ANY check fails, set "ok" to false and describe the problem in one short sentence.

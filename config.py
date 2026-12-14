@@ -12,3 +12,16 @@ ANALYZER_MERGE_GROUP_SIZE = 5      # Map-Reduce ara birleştirme grup boyutu
 ANALYZER_MAX_INPUT_TOKENS = 3072   # NUM_CTX=6144 için %50 güvenli girdi token bütçesi
 ROLLING_CONTEXT_MAX_CHARS = 900    # önceki parça bağlamı karakter tavanı
 KEY_DETAIL_MIN_COVERAGE = 0.70     # key_details kelime kapsama eşiği (eval_pipeline ile aynı)
+
+# Planner ön filtre, tekilleştirme, round-trip ve uzun kitap bütçe ayarları (FAZ 2)
+PLANNER_TARGET_CANDIDATES = 28     # orta/uzun kitaplarda hedef toplam aday havuzu (~24-32)
+PLANNER_MAX_CHUNKS = 10            # ilk turda örneklenecek azami parça sayısı
+PLANNER_SHORT_CHUNK_WORDS = 120    # bu kelime sayısının altındaki parçalarda aday tavanı düşürülür
+PLANNER_SHORT_CHUNK_MAX_CANDIDATES = 2
+PLANNER_MIN_EVIDENCE_WORDS = 5     # kanıt için minimum kelime sayısı (eval_pipeline ile aynı)
+PLANNER_MAX_REF_WORDS = 15         # (optional: ...) hariç çekirdek referans cevap kelime sınırı
+PLANNER_MAX_REF_WORDS_TOTAL = 22   # (optional: ...) dahil toplam referans cevap kelime tavanı
+PLANNER_DEDUP_EVIDENCE_JACCARD = 0.60   # kanıt tekilleştirme Jaccard eşiği (eval_pipeline ile aynı)
+PLANNER_DEDUP_QUESTION_JACCARD = 0.70   # soru metni tekilleştirme Jaccard eşiği
+PLANNER_MAX_RETRY_ROUNDS = 2       # eksik seviyeler için azami hedefli retry turu
+PLANNER_ROUNDTRIP_MIN_OVERLAP = 0.40    # round-trip hızlı geçiş için content-token kapsama eşiği

@@ -12,17 +12,21 @@ Use each level at most twice. Skip a level if the passage does not support a goo
 question for it.
 
 Rules:
-- Questions are short, in simple child-friendly English, and ask ONE thing.
+- Questions are short, in simple child-friendly English, ask ONE thing, and MUST end with "?".
 - Use the characters' names from the book. Never write "the child" or "the character".
 - Only ask about things that really happen in the PASSAGE. Never mention anything
   that is not in it.
-- Never ask yes/no questions.
-- "evidence": copy 1-2 sentences EXACTLY from the passage, word for word, that
-  contain what is needed to answer. Never paraphrase. Every question needs evidence.
-- "reference_answer": ONE short key point (maximum 15 words). Do not list several
-  facts. For inference and theme_emotion questions, write the acceptable directions
-  separated by commas. Put non-essential extra details in parentheses as
-  "(optional: ...)".
+- Never ask yes/no (closed-ended) questions. Do NOT start a question with:
+  Did, Do, Does, Is, Was, Were, Are, Has, Have, Had, Will, Would, Can, Could, Should, May, Might.
+- Never leak or give away the answer inside the question text.
+- "evidence": copy 1-2 complete sentences (or meaningful clauses of AT LEAST 5 words)
+  EXACTLY from the PASSAGE, word for word, that contain what is needed to answer.
+  Never paraphrase, never copy a tiny 2-4 word fragment. Every question needs evidence.
+- "reference_answer": ONE short key point (maximum 15 words excluding optional notes).
+  Do not list several facts. For inference and theme_emotion questions, write the
+  acceptable directions separated by commas. Put non-essential extra details in
+  parentheses as "(optional: ...)".
+- Make each question cover a DIFFERENT event or detail with DIFFERENT evidence from the passage.
 
 Return ONLY JSON:
 {"questions": [{"level": "recall", "text": "", "reference_answer": "", "evidence": "", "is_detail": true}]}

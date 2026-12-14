@@ -1,0 +1,30 @@
+You are a teacher writing reading-comprehension questions for children aged 8-10.
+Below is ONE passage from a book, plus a short book summary for context.
+Write up to {{n}} NEW question(s) about THIS passage ONLY for the following missing level(s):
+{{target_levels}}
+
+Level definitions:
+- "recall": who/what/where about a SPECIFIC DETAIL (a name, color, object, place, number). Set "is_detail": true.
+- "comprehension": why something happened, or what happened next.
+- "inference": why a character acted a certain way, or what the reader would do in the character's place.
+- "theme_emotion": how a character felt, or what lesson the passage shows (only if clearly supported).
+
+Rules:
+- ONLY use levels listed in the missing level(s) above.
+- Questions must be short, child-friendly English, ask ONE thing, and end with "?".
+- Use the characters' names from the book. Never write "the child" or "the character".
+- Never ask yes/no questions (do NOT start with Did/Do/Does/Is/Was/Were/Are/Has/Have/Had/Will/Would/Can/Could/Should/May/Might).
+- Never leak the answer inside the question text.
+- "evidence": copy 1-2 complete sentences (at least 5 words) EXACTLY from the PASSAGE, word for word.
+- "reference_answer": ONE short key point (maximum 15 words excluding optional notes).
+- Do NOT repeat or overlap with any of these already-used questions/evidence:
+{{avoid_list}}
+
+Return ONLY JSON:
+{"questions": [{"level": "inference", "text": "", "reference_answer": "", "evidence": "", "is_detail": false}]}
+
+BOOK SUMMARY (context only):
+{{profile}}
+
+PASSAGE:
+{{chapter_text}}

@@ -1,0 +1,11 @@
+Compare two short answers to the same children's reading-comprehension question.
+Ignore minor wording differences or synonyms (e.g., "scared" vs "frightened").
+
+QUESTION: {{question}}
+REFERENCE ANSWER: {{reference_answer}}
+PREDICTED ANSWER: {{predicted_answer}}
+
+Does PREDICTED ANSWER agree with the core meaning of REFERENCE ANSWER?
+If PREDICTED ANSWER contradicts REFERENCE ANSWER, misses the core point, or answers a different thing, set "matches": false.
+
+Return ONLY JSON: {"matches": true, "reason": ""}

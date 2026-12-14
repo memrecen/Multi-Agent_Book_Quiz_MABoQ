@@ -9,8 +9,8 @@ from agents.planner import plan_questions
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Kitabı analiz et ve soru setini hazırla")
-    parser.add_argument("book_path")
-    parser.add_argument("--title", required=True)
+    parser.add_argument("book_path", nargs="?")
+    parser.add_argument("--title")
     parser.add_argument("--slug", required=True)
     parser.add_argument(
         "--overwrite",
@@ -32,13 +32,31 @@ def main() -> None:
         action="store_true",
         help="Yalnızca kitap analizini çalıştır, soru üretimini atla",
     )
+    parser.add_argument(
+        "--plan-only",
+        action="store_true",
+        help="Mevcut data/profiles/{slug}.json dosyasından yalnızca soru üretimini çalıştır",
+    )
     args = parser.parse_args()
+
+    if args.analyze_only and args.plan_only:
+        print("ERROR: --analyze-only and --plan-only cannot be used together.", file=sys.stderr)
+        sys.exit(1)
+
+    if not args.plan_only and (not args.book_path or not args.title):
+        parser.error("book_path and --title are required unless --plan-only is set.")
 
     profile_path = Path(f"data/profiles/{args.slug}.json")
     questions_path = Path(f"data/questions/{args.slug}.json")
 
     if not args.overwrite:
-        existing = [p for p in ([profile_path] if args.analyze_only else [profile_path, questions_path]) if p.exists()]
+        if args.plan_only:
+            targets = [questions_path]
+        elif args.analyze_only:
+            targets = [profile_path]
+        else:
+            targets = [profile_path, questions_path]
+        existing = [p for p in targets if p.exists()]
         if existing:
             paths = ", ".join(str(p) for p in existing)
             print(
@@ -47,22 +65,32 @@ def main() -> None:
             )
             sys.exit(1)
 
-    checkpoint_path = Path(f"data/profiles/.checkpoints/{args.slug}.checkpoint.json")
-    profile = analyze_book(
-        args.book_path,
-        args.title,
-        checkpoint_path=checkpoint_path,
-        resume=not args.no_resume,
-        keep_checkpoint=args.keep_checkpoint,
-    )
-    profile_path.parent.mkdir(parents=True, exist_ok=True)
-    profile_path.write_text(
-        json.dumps(profile, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
-    print(f"Saved profile to: {profile_path}")
+    if args.plan_only:
+        if not profile_path.exists():
+            print(
+                f"ERROR: Profile file not found for --plan-only: {profile_path}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        profile = json.loads(profile_path.read_text(encoding="utf-8"))
+        print(f"Loaded existing profile: {profile_path}")
+    else:
+        checkpoint_path = Path(f"data/profiles/.checkpoints/{args.slug}.checkpoint.json")
+        profile = analyze_book(
+            args.book_path,
+            args.title,
+            checkpoint_path=checkpoint_path,
+            resume=not args.no_resume,
+            keep_checkpoint=args.keep_checkpoint,
+        )
+        profile_path.parent.mkdir(parents=True, exist_ok=True)
+        profile_path.write_text(
+            json.dumps(profile, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        print(f"Saved profile to: {profile_path}")
 
-    if args.analyze_only:
-        return
+        if args.analyze_only:
+            return
 
     questions = plan_questions(profile)
     questions_path.parent.mkdir(parents=True, exist_ok=True)
@@ -76,6 +104,8 @@ def main() -> None:
             flags.append("EVIDENCE NOT FOUND")
         if not q["review_ok"]:
             flags.append("REVIEW: " + q["review_note"])
+        if not q.get("roundtrip_ok", True):
+            flags.append("ROUNDTRIP FAILED")
         tail = f"  [{'; '.join(flags)}]" if flags else ""
         print(f"{q['id']}. [{q['level']}] (ch {q['chapter']}) {q['text']}{tail}")
     print("\nReview data/questions/*.json manually before using it.")

@@ -14,6 +14,8 @@ class Question(BaseModel):
     evidence_verified: bool = False  # evidence bölümde birebir geçiyor mu
     review_ok: bool = True           # denetçi onayladı mı
     review_note: str = ""            # denetçinin itirazı (varsa)
+    roundtrip_ok: bool = True        # gidiş-dönüş (soru+kanıt -> cevap) testi geçti mi
+    roundtrip_answer: str = ""       # gidiş-dönüş testinde kanıttan üretilen kısa cevap
 
 class Evaluation(BaseModel):
     score: Literal[0, 1, 2]
@@ -75,3 +77,13 @@ class PlannerOutput(BaseModel):
 class QuestionReview(BaseModel):
     ok: bool
     problem: str = ""
+
+
+class RoundTripAnswer(BaseModel):
+    answerable: bool
+    answer: str = ""
+
+
+class RoundTripMatch(BaseModel):
+    matches: bool
+    reason: str = ""

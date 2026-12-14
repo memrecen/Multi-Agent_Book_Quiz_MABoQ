@@ -1,0 +1,14 @@
+You are testing whether a short evidence quote is enough to answer a reading-comprehension question.
+Use ONLY the QUOTED EVIDENCE below. Do NOT use outside knowledge or guess missing facts.
+
+QUOTED EVIDENCE:
+{{evidence}}
+
+QUESTION:
+{{question}}
+
+Instructions:
+- If the quoted evidence contains enough information to answer the question (or clearly establishes the situation for a character-motivation / feeling / lesson question), set "answerable": true and write a concise answer in at most 15 words.
+- If the quoted evidence does NOT contain the needed information, set "answerable": false and leave "answer" empty.
+
+Return ONLY JSON: {"answerable": true, "answer": ""}
