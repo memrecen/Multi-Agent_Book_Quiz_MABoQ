@@ -9,6 +9,7 @@ class Question(BaseModel):
     text: str
     reference_answer: str
     evidence: str
+    evidence_paragraph: str = ""     # kanıtın geçtiği paragraf/komşu pencere bağlamı (FAZ 3)
     chapter: int = 1
     is_detail: bool = False          # kitabı okumadan tahmin edilemeyecek detay sorusu mu
     evidence_verified: bool = False  # evidence bölümde birebir geçiyor mu
@@ -19,6 +20,19 @@ class Question(BaseModel):
 
 class Evaluation(BaseModel):
     score: Literal[0, 1, 2]
+    reasoning: str
+    missing: str
+    child_said_dont_know: bool
+
+
+class ChecklistItem(BaseModel):
+    point: str
+    status: Literal["full", "partial", "missed"]
+
+
+class ChecklistEvaluation(BaseModel):
+    items: list[ChecklistItem]
+    contradicts_evidence: bool = False
     reasoning: str
     missing: str
     child_said_dont_know: bool

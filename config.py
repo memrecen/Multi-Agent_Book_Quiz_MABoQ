@@ -25,3 +25,9 @@ PLANNER_DEDUP_EVIDENCE_JACCARD = 0.60   # kanıt tekilleştirme Jaccard eşiği 
 PLANNER_DEDUP_QUESTION_JACCARD = 0.70   # soru metni tekilleştirme Jaccard eşiği
 PLANNER_MAX_RETRY_ROUNDS = 2       # eksik seviyeler için azami hedefli retry turu
 PLANNER_ROUNDTRIP_MIN_OVERLAP = 0.40    # round-trip hızlı geçiş için content-token kapsama eşiği
+
+# Evaluator bağlam ve A/B test ayarları (FAZ 3)
+EVAL_MODE = "rubric"               # "rubric" veya "checklist" (A/B ölçümü sonrası güncellenir)
+EVAL_USE_PARAGRAPH = False         # True ise evidence_paragraph bağlamı kullanılır
+EVAL_PARAGRAPH_TARGET_WORDS = 120  # kısa paragraflarda komşu paragraf ekleme hedef kelime sayısı
+EVAL_PARAGRAPH_MAX_WORDS = 200     # uzun paragraflarda bağlam kırpma kelime tavanı

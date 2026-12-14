@@ -106,6 +106,157 @@ def verify_evidence(
     return False, cleaned
 
 
+_PARA_SPLIT_RE = re.compile(r"\n\s*\n+")
+_SENT_SPAN_RE = re.compile(r"[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$")
+
+
+def _word_key(token: str) -> str:
+    """Kelime eşleşmesi için normalize edip baş/son tek tırnakları temizle."""
+    return _norm(token).strip("'")
+
+
+def _find_evidence_span(cleaned_evidence: str, nfkc_text: str) -> tuple[int, int] | None:
+    """Kanıtın NFKC normalize edilmiş bölüm metnindeki (start, end) karakter aralığını bul."""
+    ev_words = [w for w in (_word_key(t) for t in _tokens(cleaned_evidence)) if w]
+    if not ev_words:
+        return None
+
+    word_spans = []
+    for m in _RAW_WORD_RE.finditer(nfkc_text):
+        key = _word_key(m.group(0))
+        if key:
+            word_spans.append((m.start(), m.end(), key))
+
+    m_len = len(ev_words)
+    for i in range(len(word_spans) - m_len + 1):
+        if all(word_spans[i + j][2] == ev_words[j] for j in range(m_len)):
+            return word_spans[i][0], word_spans[i + m_len - 1][1]
+    return None
+
+
+def _trim_long_block(block: str, rel_start: int, rel_end: int, max_words: int) -> str:
+    """Çok uzun tek paragrafı kanıtı merkezde tutarak cümle/kelime tavanına kırp."""
+    if len(block.split()) <= max_words:
+        return block.strip()
+
+    sents = [
+        (m.start(), m.end(), m.group(0).strip())
+        for m in _SENT_SPAN_RE.finditer(block)
+        if m.group(0).strip()
+    ]
+    if not sents:
+        return " ".join(block.split()[:max_words])
+
+    hit_indices = [
+        idx for idx, (s, e, _) in enumerate(sents)
+        if e > rel_start and s < rel_end
+    ]
+    if not hit_indices:
+        return " ".join(block.split()[:max_words])
+
+    left, right = hit_indices[0], hit_indices[-1]
+
+    def _joined(l_idx: int, r_idx: int) -> str:
+        return " ".join(sents[k][2] for k in range(l_idx, r_idx + 1))
+
+    # Kanıtı kapsayan cümlelerin etrafına tavanı aşmadan önceki/sonraki cümleleri ekle
+    while True:
+        added = False
+        if left > 0 and len(_joined(left - 1, right).split()) <= max_words:
+            left -= 1
+            added = True
+        if right + 1 < len(sents) and len(_joined(left, right + 1).split()) <= max_words:
+            right += 1
+            added = True
+        if not added:
+            break
+
+    result = _joined(left, right)
+    if len(result.split()) <= max_words:
+        return result
+
+    # Tek bir cümle bile max_words'ten uzunsa kanıtı merkezde tutarak kelime penceresine kırp
+    words = list(re.finditer(r"\S+", block))
+    ev_word_idxs = [idx for idx, m in enumerate(words) if m.end() > rel_start and m.start() < rel_end]
+    if not ev_word_idxs:
+        return " ".join(block.split()[:max_words])
+    center = (ev_word_idxs[0] + ev_word_idxs[-1]) // 2
+    half = max_words // 2
+    w_start = max(0, center - half)
+    w_end = min(len(words), w_start + max_words)
+    w_start = max(0, w_end - max_words)
+    return " ".join(words[k].group(0) for k in range(w_start, w_end))
+
+
+def extract_evidence_paragraph(
+    evidence: str,
+    chapter_text: str,
+    target_words: int | None = None,
+    max_words: int | None = None,
+) -> str:
+    """Kanıtın geçtiği paragrafı (kısa bloklarda komşu paragraflarla genişleterek) çıkar."""
+    target_w = config.EVAL_PARAGRAPH_TARGET_WORDS if target_words is None else target_words
+    max_w = config.EVAL_PARAGRAPH_MAX_WORDS if max_words is None else max_words
+
+    cleaned = str(evidence or "").strip().strip('"\'“”‘’').strip()
+    if not cleaned or not chapter_text:
+        return ""
+
+    nfkc_text = unicodedata.normalize("NFKC", chapter_text)
+    span = _find_evidence_span(cleaned, nfkc_text)
+    if span is None:
+        return ""
+    ev_start, ev_end = span
+
+    # Paragraf aralıklarını (\n\n+ ile bölünmüş) çıkar
+    paras: list[tuple[int, int, str]] = []
+    pos = 0
+    for sep in _PARA_SPLIT_RE.finditer(nfkc_text):
+        seg = nfkc_text[pos : sep.start()]
+        if seg.strip():
+            paras.append((pos, sep.start(), seg.strip()))
+        pos = sep.end()
+    tail = nfkc_text[pos:]
+    if tail.strip():
+        paras.append((pos, len(nfkc_text), tail.strip()))
+
+    if not paras:
+        return ""
+
+    hit_paras = [
+        idx for idx, (p_s, p_e, _) in enumerate(paras)
+        if p_e > ev_start and p_s < ev_end
+    ]
+    if not hit_paras:
+        return ""
+
+    left, right = hit_paras[0], hit_paras[-1]
+
+    def _word_count(l_idx: int, r_idx: int) -> int:
+        return sum(len(paras[k][2].split()) for k in range(l_idx, r_idx + 1))
+
+    # Kısa paragraflarda hedef kelime penceresine ulaşana kadar önceki/sonraki paragrafı ekle
+    while _word_count(left, right) < target_w:
+        added = False
+        if left > 0 and _word_count(left - 1, right) <= max_w:
+            left -= 1
+            added = True
+        if _word_count(left, right) < target_w and right + 1 < len(paras):
+            if _word_count(left, right + 1) <= max_w:
+                right += 1
+                added = True
+        if not added:
+            break
+
+    joined = "\n\n".join(paras[k][2] for k in range(left, right + 1))
+    if len(joined.split()) <= max_w:
+        return joined
+
+    # Kanıtı kapsayan blok tek başına max_w'yi aşıyorsa kanıt merkezli kırp
+    raw_block = nfkc_text[paras[left][0] : paras[right][1]]
+    return _trim_long_block(raw_block, ev_start - paras[left][0], ev_end - paras[left][0], max_w)
+
+
 def _prefilter_candidate(cand: dict, chunk_text: str) -> tuple[bool, str]:
     """LLM denetçisinden önce çalışan ucuz deterministik ön filtreler."""
     q_text = str(cand.get("text", "")).strip()
@@ -539,4 +690,7 @@ def plan_questions(profile: dict) -> list[dict]:
     chosen.sort(key=lambda c: c["chapter"])   # kitap sırasına göre sor
     for i, c in enumerate(chosen, 1):
         c["id"] = i
+        c["evidence_paragraph"] = extract_evidence_paragraph(
+            c["evidence"], chunk_text.get(c["chapter"], "")
+        )
     return chosen
