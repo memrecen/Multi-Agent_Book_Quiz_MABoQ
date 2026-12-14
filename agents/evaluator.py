@@ -16,8 +16,9 @@ def evaluate(question: dict, child_answer: str) -> dict:
 
     results = []
     for _ in range(config.EVAL_VOTES):
-        raw = chat_json(prompt, temperature=0.0 if config.EVAL_VOTES == 1 else 0.3)
-        results.append(Evaluation(**raw).model_dump())
+        raw = chat_json(prompt, temperature=0.0 if config.EVAL_VOTES == 1 else 0.3,
+                        schema=Evaluation)
+        results.append(raw)
 
     if len(results) == 1:
         return results[0]

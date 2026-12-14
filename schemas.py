@@ -20,3 +20,49 @@ class Evaluation(BaseModel):
     reasoning: str
     missing: str
     child_said_dont_know: bool
+
+
+# --- Analyzer, Planner ve Reviewer LLM çıktı şemaları ---
+
+class CharacterTrait(BaseModel):
+    name: str
+    trait: str
+
+
+class ChapterAnalysis(BaseModel):
+    summary: str
+    characters: list[CharacterTrait]
+    events: list[str]
+    setting: str
+    emotions: list[str]
+    possible_lesson: str = ""
+
+
+class MainCharacter(BaseModel):
+    name: str
+    role: str
+
+
+class GlobalAnalysis(BaseModel):
+    overall_summary: str
+    main_characters: list[MainCharacter]
+    main_idea: str
+    central_message: str
+    key_details: list[str]
+
+
+class QuestionDraft(BaseModel):
+    level: Level
+    text: str
+    reference_answer: str
+    evidence: str
+    is_detail: bool = False
+
+
+class PlannerOutput(BaseModel):
+    questions: list[QuestionDraft]
+
+
+class QuestionReview(BaseModel):
+    ok: bool
+    problem: str = ""

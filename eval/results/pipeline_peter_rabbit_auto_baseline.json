@@ -1,0 +1,162 @@
+{
+  "slug": "peter_rabbit_auto",
+  "tag": "baseline",
+  "profile_metrics": {
+    "title": "The Tale of Peter Rabbit",
+    "chunk_count": 3,
+    "chunk_word_counts": {
+      "per_chunk": [
+        476,
+        470,
+        163
+      ],
+      "total_words": 1109,
+      "min_words": 163,
+      "max_words": 476,
+      "avg_words": 369.7
+    },
+    "context_usage": {
+      "chapter_analyses_chars": 3651,
+      "chapter_analyses_est_tokens": 912.8,
+      "global_prompt_est_tokens": 1046.0,
+      "num_ctx": 6144,
+      "ctx_ratio": 0.1486,
+      "global_prompt_ctx_ratio": 0.1702
+    },
+    "character_verification": {
+      "global_main_characters": {
+        "total": 4,
+        "exact_verified": 4,
+        "exact_rate": 1.0,
+        "part_verified": 4,
+        "part_rate": 1.0,
+        "unverified": []
+      },
+      "chapter_characters": {
+        "total": 11,
+        "exact_verified": 11,
+        "exact_rate": 1.0,
+        "part_verified": 11,
+        "part_rate": 1.0,
+        "unverified": []
+      }
+    },
+    "key_details_verification": {
+      "total": 5,
+      "exact_in_book_count": 0,
+      "exact_in_book_rate": 0.0,
+      "grounded_count": 4,
+      "grounded_rate": 0.8,
+      "token_coverage_avg": 0.7619,
+      "grounded_threshold": 0.7,
+      "details": [
+        {
+          "text": "Peter loses his shoes and gets caught in a gooseberry net",
+          "exact_in_book": false,
+          "token_coverage": 0.7143,
+          "grounded": true,
+          "ungrounded_tokens": [
+            "loses",
+            "gets"
+          ]
+        },
+        {
+          "text": "Mr. McGregor chases Peter out of a window but fails to catch him",
+          "exact_in_book": false,
+          "token_coverage": 0.5714,
+          "grounded": false,
+          "ungrounded_tokens": [
+            "chases",
+            "fails",
+            "catch"
+          ]
+        },
+        {
+          "text": "Peter's mother knits rabbit-wool mittens and muffettees",
+          "exact_in_book": false,
+          "token_coverage": 0.8571,
+          "grounded": true,
+          "ungrounded_tokens": [
+            "knits"
+          ]
+        },
+        {
+          "text": "Peter gets sick after eating too much in Mr. McGregor's garden",
+          "exact_in_book": false,
+          "token_coverage": 0.7778,
+          "grounded": true,
+          "ungrounded_tokens": [
+            "gets",
+            "eating"
+          ]
+        },
+        {
+          "text": "Flopsy, Mopsy, and Cotton-tail enjoy bread, milk, and blackberries for supper",
+          "exact_in_book": false,
+          "token_coverage": 0.8889,
+          "grounded": true,
+          "ungrounded_tokens": [
+            "enjoy"
+          ]
+        }
+      ]
+    },
+    "missing_or_empty_fields": {
+      "chapter_missing_or_empty_count": 0,
+      "chapter_issues": [],
+      "chapter_empty_possible_lesson_count": 0,
+      "global_missing_or_empty_count": 0,
+      "global_issues": [],
+      "total_missing_or_empty_count": 0
+    }
+  },
+  "question_metrics": {
+    "total_questions": 8,
+    "level_distribution": {
+      "recall": 3,
+      "inference": 2,
+      "theme_emotion": 1,
+      "comprehension": 2
+    },
+    "quota": {
+      "recall": 3,
+      "comprehension": 2,
+      "inference": 2,
+      "theme_emotion": 1
+    },
+    "quota_diff": {
+      "recall": 0,
+      "comprehension": 0,
+      "inference": 0,
+      "theme_emotion": 0
+    },
+    "evidence_verified_flag_count": 8,
+    "evidence_verified_flag_rate": 1.0,
+    "evidence_reverified_count": 8,
+    "evidence_reverified_rate": 1.0,
+    "short_evidence_threshold": 5,
+    "short_evidence_count": 0,
+    "short_evidence_ids": [],
+    "duplicate_evidence_jaccard_threshold": 0.6,
+    "duplicate_evidence_count": 1,
+    "duplicate_evidence_pairs": [
+      {
+        "id1": 4,
+        "id2": 5,
+        "reason": "exact",
+        "jaccard": 1.0
+      }
+    ],
+    "yes_no_question_count": 0,
+    "yes_no_question_ids": [],
+    "max_reference_answer_words": 15,
+    "long_reference_answer_count": 0,
+    "long_reference_answer_ids": [],
+    "long_reference_answer_without_optional_count": 0,
+    "long_reference_answer_without_optional_ids": [],
+    "review_failed_leaked_count": 0,
+    "review_failed_leaked_ids": [],
+    "review_field_missing_count": 0,
+    "review_field_missing_ids": []
+  }
+}

@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 import config
 from llm import chat_json, render
-from schemas import Question
+from schemas import PlannerOutput, Question, QuestionReview
 
 # Kitap başına hedef soru dağılımı
 QUOTA = {"recall": 3, "comprehension": 2, "inference": 2, "theme_emotion": 1}
@@ -27,7 +27,7 @@ def _generate_candidates(profile: dict) -> list[dict]:
     for chunk in profile["chapters"]:
         data = chat_json(render("planner", n=config.CANDIDATES_PER_CHUNK,
                                 profile=summary, chapter_text=chunk["text"]),
-                         temperature=0.4)
+                         temperature=0.4, schema=PlannerOutput)
         norm_chunk = _norm(chunk["text"])
         count = 0
         for q in data.get("questions", []):
@@ -51,7 +51,7 @@ def _review(cand: dict, chunk_text: str) -> tuple[bool, str]:
     prompt = render("question_review", chapter_text=chunk_text, question=cand["text"],
                     reference_answer=cand["reference_answer"], evidence=cand["evidence"])
     try:
-        r = chat_json(prompt, temperature=0.0)
+        r = chat_json(prompt, temperature=0.0, schema=QuestionReview)
         return bool(r.get("ok", False)), str(r.get("problem", ""))
     except ValueError:
         return False, "review failed"

@@ -1,0 +1,173 @@
+{
+  "slug": "peter_rabbit",
+  "tag": "baseline",
+  "profile_metrics": {
+    "title": "The Tale of Peter Rabbit",
+    "chunk_count": 3,
+    "chunk_word_counts": {
+      "per_chunk": [
+        476,
+        470,
+        163
+      ],
+      "total_words": 1109,
+      "min_words": 163,
+      "max_words": 476,
+      "avg_words": 369.7
+    },
+    "context_usage": {
+      "chapter_analyses_chars": 3560,
+      "chapter_analyses_est_tokens": 890.0,
+      "global_prompt_est_tokens": 1023.2,
+      "num_ctx": 6144,
+      "ctx_ratio": 0.1449,
+      "global_prompt_ctx_ratio": 0.1665
+    },
+    "character_verification": {
+      "global_main_characters": {
+        "total": 4,
+        "exact_verified": 4,
+        "exact_rate": 1.0,
+        "part_verified": 4,
+        "part_rate": 1.0,
+        "unverified": []
+      },
+      "chapter_characters": {
+        "total": 11,
+        "exact_verified": 11,
+        "exact_rate": 1.0,
+        "part_verified": 11,
+        "part_rate": 1.0,
+        "unverified": []
+      }
+    },
+    "key_details_verification": {
+      "total": 5,
+      "exact_in_book_count": 0,
+      "exact_in_book_rate": 0.0,
+      "grounded_count": 2,
+      "grounded_rate": 0.4,
+      "token_coverage_avg": 0.7048,
+      "grounded_threshold": 0.7,
+      "details": [
+        {
+          "text": "Peter loses his shoes in the garden",
+          "exact_in_book": false,
+          "token_coverage": 0.75,
+          "grounded": true,
+          "ungrounded_tokens": [
+            "loses"
+          ]
+        },
+        {
+          "text": "Mr. McGregor chases Peter with a rake and gets stuck in a window",
+          "exact_in_book": false,
+          "token_coverage": 0.625,
+          "grounded": false,
+          "ungrounded_tokens": [
+            "chases",
+            "gets",
+            "stuck"
+          ]
+        },
+        {
+          "text": "Peter's mother knits rabbit-wool items and grows herbs",
+          "exact_in_book": false,
+          "token_coverage": 0.625,
+          "grounded": false,
+          "ungrounded_tokens": [
+            "knits",
+            "items",
+            "grows"
+          ]
+        },
+        {
+          "text": "Peter meets an old mouse and a white cat in the garden",
+          "exact_in_book": false,
+          "token_coverage": 0.8571,
+          "grounded": true,
+          "ungrounded_tokens": [
+            "meets"
+          ]
+        },
+        {
+          "text": "Peter's siblings have a pleasant supper after he is taken care of",
+          "exact_in_book": false,
+          "token_coverage": 0.6667,
+          "grounded": false,
+          "ungrounded_tokens": [
+            "siblings",
+            "pleasant"
+          ]
+        }
+      ]
+    },
+    "missing_or_empty_fields": {
+      "chapter_missing_or_empty_count": 0,
+      "chapter_issues": [],
+      "chapter_empty_possible_lesson_count": 0,
+      "global_missing_or_empty_count": 0,
+      "global_issues": [],
+      "total_missing_or_empty_count": 0
+    }
+  },
+  "question_metrics": {
+    "total_questions": 8,
+    "level_distribution": {
+      "recall": 3,
+      "comprehension": 2,
+      "inference": 2,
+      "theme_emotion": 1
+    },
+    "quota": {
+      "recall": 3,
+      "comprehension": 2,
+      "inference": 2,
+      "theme_emotion": 1
+    },
+    "quota_diff": {
+      "recall": 0,
+      "comprehension": 0,
+      "inference": 0,
+      "theme_emotion": 0
+    },
+    "evidence_verified_flag_count": 8,
+    "evidence_verified_flag_rate": 1.0,
+    "evidence_reverified_count": 8,
+    "evidence_reverified_rate": 1.0,
+    "short_evidence_threshold": 5,
+    "short_evidence_count": 0,
+    "short_evidence_ids": [],
+    "duplicate_evidence_jaccard_threshold": 0.6,
+    "duplicate_evidence_count": 0,
+    "duplicate_evidence_pairs": [],
+    "yes_no_question_count": 0,
+    "yes_no_question_ids": [],
+    "max_reference_answer_words": 15,
+    "long_reference_answer_count": 4,
+    "long_reference_answer_ids": [
+      5,
+      6,
+      7,
+      8
+    ],
+    "long_reference_answer_without_optional_count": 2,
+    "long_reference_answer_without_optional_ids": [
+      6,
+      7
+    ],
+    "review_failed_leaked_count": 0,
+    "review_failed_leaked_ids": [],
+    "review_field_missing_count": 8,
+    "review_field_missing_ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  }
+}
