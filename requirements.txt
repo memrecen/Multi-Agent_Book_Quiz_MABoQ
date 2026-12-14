@@ -1,0 +1,6 @@
+ollama
+langgraph
+streamlit
+pydantic
+pandas
+scikit-learn

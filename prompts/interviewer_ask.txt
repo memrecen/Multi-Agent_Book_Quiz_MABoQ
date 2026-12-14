@@ -1,0 +1,9 @@
+Write ONE short sentence (maximum 12 words) to say to a child before the next
+question in a chat about a book.
+
+SITUATION: {{situation}}
+
+Rules:
+- Do not ask any question. Do not mention what the next question is about.
+- Do not give away any answer.
+- Use at most one emoji.

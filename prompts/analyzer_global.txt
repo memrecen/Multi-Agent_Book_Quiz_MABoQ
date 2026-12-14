@@ -1,0 +1,14 @@
+Below are analyses of consecutive passages of one children's book.
+Combine them into one book-level analysis. Use only the information given.
+
+Return JSON with exactly these keys:
+{
+  "overall_summary": "4-6 sentences",
+  "main_characters": [{"name": "", "role": ""}],
+  "main_idea": "one sentence",
+  "central_message": "the lesson or feeling the author wants to give",
+  "key_details": ["3-5 specific details someone would only know if they read the book (names, colors, objects, places)"]
+}
+
+PASSAGE ANALYSES:
+{{chapter_analyses}}

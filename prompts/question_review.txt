@@ -1,0 +1,18 @@
+You are checking a reading-comprehension question written for children aged 8-10.
+
+PASSAGE (the only source of truth):
+{{chapter_text}}
+
+QUESTION: {{question}}
+REFERENCE ANSWER: {{reference_answer}}
+QUOTED EVIDENCE: {{evidence}}
+
+Check:
+1. Can the question be answered from the passage? (For "what would you do"
+   questions: does the passage describe the situation?)
+2. Does the question avoid assuming anything that is NOT in the passage?
+3. Does the reference answer agree with the passage and actually answer the question?
+4. Does the quoted evidence support the reference answer?
+
+Return ONLY JSON: {"ok": true, "problem": ""}
+If any check fails, set "ok" to false and describe the problem in one sentence.

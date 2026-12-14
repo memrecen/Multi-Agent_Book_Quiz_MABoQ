@@ -1,0 +1,15 @@
+You are a children's book analyst. Read the passage below and produce JSON
+based ONLY on this text. Do not add any information that is not in the passage.
+
+Return JSON with exactly these keys:
+{
+  "summary": "3-4 sentences",
+  "characters": [{"name": "", "trait": ""}],
+  "events": ["short, ordered event items"],
+  "setting": "",
+  "emotions": ["emotions that stand out in this passage"],
+  "possible_lesson": "a message this passage may carry, or empty string"
+}
+
+PASSAGE:
+{{chapter_text}}

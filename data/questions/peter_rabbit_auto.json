@@ -1,0 +1,98 @@
+[
+  {
+    "id": 1,
+    "level": "recall",
+    "text": "What color was Peter's jacket?",
+    "reference_answer": "Blue jacket with brass buttons",
+    "evidence": "It was a blue jacket with brass buttons, quite new.",
+    "chapter": 1,
+    "is_detail": true,
+    "evidence_verified": true,
+    "review_ok": true,
+    "review_note": ""
+  },
+  {
+    "id": 2,
+    "level": "inference",
+    "text": "Why did Peter run into the gooseberry net?",
+    "reference_answer": "He was trying to find his way back to the gate",
+    "evidence": "he had forgotten the way back to the gate.",
+    "chapter": 1,
+    "is_detail": false,
+    "evidence_verified": true,
+    "review_ok": true,
+    "review_note": ""
+  },
+  {
+    "id": 3,
+    "level": "theme_emotion",
+    "text": "How did Peter feel when Mr. McGregor chased him?",
+    "reference_answer": "Frightened, scared, and cried big tears",
+    "evidence": "PETER was most dreadfully frightened; he rushed all over the garden",
+    "chapter": 1,
+    "is_detail": false,
+    "evidence_verified": true,
+    "review_ok": true,
+    "review_note": ""
+  },
+  {
+    "id": 4,
+    "level": "recall",
+    "text": "What did Peter find in the wall?",
+    "reference_answer": "A locked door",
+    "evidence": "He found a door in a wall; but it was locked",
+    "chapter": 2,
+    "is_detail": true,
+    "evidence_verified": true,
+    "review_ok": true,
+    "review_note": ""
+  },
+  {
+    "id": 5,
+    "level": "comprehension",
+    "text": "What happened after Peter found the door?",
+    "reference_answer": "He tried to go through it but it was locked",
+    "evidence": "He found a door in a wall; but it was locked",
+    "chapter": 2,
+    "is_detail": false,
+    "evidence_verified": true,
+    "review_ok": true,
+    "review_note": ""
+  },
+  {
+    "id": 6,
+    "level": "inference",
+    "text": "Why did Peter decide to go away from the cat?",
+    "reference_answer": "He was afraid of cats because he heard about them from his cousin",
+    "evidence": "He had heard about cats from his cousin, little Benjamin Bunny",
+    "chapter": 2,
+    "is_detail": false,
+    "evidence_verified": true,
+    "review_ok": true,
+    "review_note": ""
+  },
+  {
+    "id": 7,
+    "level": "recall",
+    "text": "What did Peter's Mother earn her living by doing?",
+    "reference_answer": "Knitting rabbit-wool mittens and muffettees",
+    "evidence": "She earned her living by knitting rabbit-wool mittens and muffettees.",
+    "chapter": 3,
+    "is_detail": true,
+    "evidence_verified": true,
+    "review_ok": true,
+    "review_note": ""
+  },
+  {
+    "id": 8,
+    "level": "comprehension",
+    "text": "What happened to Peter after he ate too much in Mr. McGregor's garden?",
+    "reference_answer": "Peter got sick and his mother gave him camomile tea",
+    "evidence": "I am sorry to say that Peter was not very well during the evening in consequence of having eaten too much in Mr. McGregor's garden. His mother put him to bed, and made some camomile tea;",
+    "chapter": 3,
+    "is_detail": false,
+    "evidence_verified": true,
+    "review_ok": true,
+    "review_note": ""
+  }
+]

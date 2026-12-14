@@ -1,0 +1,82 @@
+[
+  {
+    "id": 1,
+    "level": "recall",
+    "text": "What color was Peter's jacket?",
+    "reference_answer": "blue",
+    "evidence": "It was a blue jacket with brass buttons, quite new.",
+    "chapter": 1,
+    "is_detail": true,
+    "evidence_verified": true
+  },
+  {
+    "id": 2,
+    "level": "recall",
+    "text": "What did Peter find in the middle of the garden?",
+    "reference_answer": "a pond where Mr. McGregor filled his water-cans",
+    "evidence": "In the middle of the garden he came to a pond where Mr., McGregor filled his water-cans.",
+    "chapter": 2,
+    "is_detail": true,
+    "evidence_verified": false
+  },
+  {
+    "id": 3,
+    "level": "recall",
+    "text": "What did Peter's mother earn her living by doing?",
+    "reference_answer": "knitting rabbit-wool mittens and muffettees",
+    "evidence": "She earned her living by knitting rabbit-wool mittens and muffettees.",
+    "chapter": 3,
+    "is_detail": true,
+    "evidence_verified": true
+  },
+  {
+    "id": 4,
+    "level": "comprehension",
+    "text": "Why did Peter run away from Mr. McGregor?",
+    "reference_answer": "because he was scared and wanted to escape",
+    "evidence": "Peter was most dreadfully frightened; he rushed all over the garden, for he had forgotten the way back to the gate.",
+    "chapter": 1,
+    "is_detail": false,
+    "evidence_verified": true
+  },
+  {
+    "id": 5,
+    "level": "comprehension",
+    "text": "What happened next after Peter escaped from Mr. McGregor?",
+    "reference_answer": "Peter ran all the way home and was very tired",
+    "evidence": "Peter never stopped running or looked behind him till he got home to the big fir-tree.",
+    "chapter": 2,
+    "is_detail": false,
+    "evidence_verified": true
+  },
+  {
+    "id": 6,
+    "level": "inference",
+    "text": "Why did Peter feel scared when he heard the song 'Three blind mice, three blind mice!'?",
+    "reference_answer": "friendship, sharing, helping",
+    "evidence": "It sounded disagreeable to Peter; it made him feel as though his own tail were going to be cut off: his fur stood on end.",
+    "chapter": 2,
+    "is_detail": false,
+    "evidence_verified": true
+  },
+  {
+    "id": 7,
+    "level": "inference",
+    "text": "What would you do if you were lost in a big garden?",
+    "reference_answer": "friendship, sharing, helping",
+    "evidence": "Peter tried to find his way straight across the garden, but he became more and more puzzled.",
+    "chapter": 2,
+    "is_detail": false,
+    "evidence_verified": false
+  },
+  {
+    "id": 8,
+    "level": "theme_emotion",
+    "text": "What did the story teach about listening to warnings?",
+    "reference_answer": "It is important to listen to warnings and be cautious about where you go, as curiosity and disobedience can lead to trouble.",
+    "evidence": "Your Father had an accident there; he was put in a pie by Mrs. McGregor.",
+    "chapter": 1,
+    "is_detail": false,
+    "evidence_verified": true
+  }
+]

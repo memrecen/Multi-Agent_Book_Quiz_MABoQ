@@ -1,0 +1,82 @@
+[
+  {
+    "id": 1,
+    "level": "recall",
+    "text": "What color was Peter's jacket?",
+    "reference_answer": "blue",
+    "evidence": "It was a blue jacket with brass buttons, quite new.",
+    "chapter": 1,
+    "is_detail": true,
+    "evidence_verified": true
+  },
+  {
+    "id": 2,
+    "level": "recall",
+    "text": "What did Peter lose in the garden?",
+    "reference_answer": "one of his shoes among the cabbages, and the other shoe amongst the potatoes",
+    "evidence": "He lost one of his shoes among the cabbages, AND the other shoe amongst the potatoes.",
+    "chapter": 1,
+    "is_detail": true,
+    "evidence_verified": true
+  },
+  {
+    "id": 3,
+    "level": "recall",
+    "text": "What did Peter's mother grow in her field?",
+    "reference_answer": "herbs and rabbit tobacco (which is lavender)",
+    "evidence": "She also had a little field in which she grew herbs and rabbit tobacco (this is what we call lavender).",
+    "chapter": 3,
+    "is_detail": true,
+    "evidence_verified": true
+  },
+  {
+    "id": 4,
+    "level": "comprehension",
+    "text": "Why did Mr. McGregor chase Peter?",
+    "reference_answer": "because Peter was stealing from his garden",
+    "evidence": "Mr. McGregor was on his hands and knees planting out young cabbages, but he jumped up and ran after Peter, waving a rake and calling out, 'Stop thief!'",
+    "chapter": 1,
+    "is_detail": false,
+    "evidence_verified": true
+  },
+  {
+    "id": 5,
+    "level": "comprehension",
+    "text": "What happened next after Peter sneezed?",
+    "reference_answer": "Mr. McGregor chased him again and tried to put his foot on him",
+    "evidence": "Presently Peter sneezed—'Kertyschoo!' Mr. McGregor was after him in no time, AND tried to put his foot upon Peter, who jumped out of a window, upsetting three plants.",
+    "chapter": 1,
+    "is_detail": false,
+    "evidence_verified": true
+  },
+  {
+    "id": 6,
+    "level": "inference",
+    "text": "Why did Peter feel scared when he heard the cat?",
+    "reference_answer": "because he had heard about cats from his cousin, little Benjamin Bunny",
+    "evidence": "He had heard about cats from his cousin, little Benjamin Bunny.",
+    "chapter": 2,
+    "is_detail": false,
+    "evidence_verified": true
+  },
+  {
+    "id": 7,
+    "level": "inference",
+    "text": "What would you do if you were in Peter's situation?",
+    "reference_answer": "run away and find help",
+    "evidence": "Peter gave himself up for lost, and cried big tears; but his sobs were overheard by some friendly sparrows, who ﬂew to him in great excitement, and implored him to exert himself.",
+    "chapter": 1,
+    "is_detail": false,
+    "evidence_verified": true
+  },
+  {
+    "id": 8,
+    "level": "theme_emotion",
+    "text": "What did the story teach about being responsible?",
+    "reference_answer": "It is important to be mindful of one's actions and to take care of one's health, as reckless behavior can lead to trouble and illness.",
+    "evidence": "It is important to be mindful of one's actions and to take care of one's health, as reckless behavior can lead to trouble and illness.",
+    "chapter": 1,
+    "is_detail": false,
+    "evidence_verified": false
+  }
+]

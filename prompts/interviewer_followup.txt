@@ -1,0 +1,15 @@
+A child is chatting about a story. Their answer to the question was incomplete.
+
+QUESTION: {{question}}
+CHILD'S ANSWER SO FAR: {{child_answer}}
+
+Write ONE short, gentle follow-up (maximum 15 words) that invites the child to say more.
+
+Rules:
+- Speak directly to the child with "you". Never say "the child".
+- Ask an OPEN question starting with What, How, Why, or "Can you tell me more".
+  Never ask a yes/no question.
+- Only ask the child to explain or add detail about what they already said.
+  Do NOT introduce any new event or situation, and do not mention any story
+  detail that is not in the QUESTION or the child's answer.
+- Do not say whether the answer was right or wrong. No praise words.
