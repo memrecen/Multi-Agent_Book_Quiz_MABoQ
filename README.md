@@ -1,47 +1,65 @@
 # MABQ — Multi-Agent Book Quiz
 
-**MABQ** (Multi-Agent Book Quiz) is a local, multi-agent reading comprehension assessment system for children. Powered by **LangGraph**, **Streamlit**, **Pydantic**, and local LLMs via **Ollama**, it analyzes books, generates evidence-backed comprehension questions, conducts an interactive quiz with adaptive follow-up hints, evaluates responses on a 0–2 rubric, and produces a structured reading comprehension report.
+**MABQ** (Multi-Agent Book Quiz) is a local, multi-agent reading comprehension assessment system for children. Powered by **LangGraph**, **Streamlit**, **Pydantic**, and local LLMs via **Ollama** (`qwen3:8b`, `NUM_CTX=6144`), it analyzes short or long books, generates evidence-backed comprehension questions, conducts an interactive quiz with adaptive follow-up hints, evaluates responses on a 0–2 scale, and produces a structured reading comprehension report.
 
 ## Features
 
-- **Offline Book Preparation Pipeline**: Extracts chapter-level and global book profiles and generates multi-level questions (`recall`, `comprehension`, `inference`, `theme_emotion`) with verbatim text evidence verification.
-- **Multi-Agent Architecture**:
-  - **Analyzer** (`agents/analyzer.py`): Builds a structured book profile from raw `.txt` files.
-  - **Planner** (`agents/planner.py`): Generates, reviews, and selects balanced, evidence-grounded quiz questions.
-  - **Interviewer** (`agents/interviewer.py`): Asks questions in a child-friendly tone and offers supportive follow-up hints when needed.
-  - **Evaluator** (`agents/evaluator.py`): Scores answers (`0`, `1`, `2`) against the question rubric and evidence, with optional multi-vote median scoring.
-  - **Reporter** (`agents/reporter.py`): Generates a parent/teacher-friendly summary report backed by deterministic code-computed scores (`scoring.py`).
-- **Stateful Conversation Flow**: Managed via a LangGraph state machine (`graph.py`) that routes between evaluation, adaptive follow-ups, next questions, and final reporting.
-- **Interactive UI**: Chat-based **Book Buddy** interface built with Streamlit (`app.py`).
-- **Evaluation Harness**: Benchmark evaluator agreement against human-labeled answers (`eval/run_eval.py`) using accuracy, Cohen's kappa, quadratic weighted kappa, and confusion matrices.
+- **Offline Book Preparation Pipeline (`prepare_book.py`)**:
+  - **Analyzer (`agents/analyzer.py`)**: Detects real chapter boundaries (EN/TR headings and standalone Roman numerals), skips bodyless `Contents` headings, filters short frontmatter (`< 80` words) and merges tiny tail chunks (`< 50` words), builds rolling context with verbatim character/quote grounding, summarizes long books via hierarchical Map-Reduce with `1-item` pass-through, and saves atomic resumable checkpoints.
+  - **Planner (`agents/planner.py`)**: Uses dynamic chunk sampling for long books, deterministic pre-filters, Jaccard evidence/question deduplication, strict LLM review, hybrid lazy round-trip verification (content-token fast pass + synonym judge), targeted retry rounds for missing Bloom levels, and `evidence_paragraph` window extraction.
+- **Live Quiz & Evaluation Agents**:
+  - **Interviewer (`agents/interviewer.py`)**: Asks questions in a child-friendly tone and offers safe, open-ended follow-up hints with non-leaking fallback prompts.
+  - **Evaluator (`agents/evaluator.py`)**: Defaults to **checklist mode** with **paragraph evidence context** (`EVAL_MODE="checklist"`, `EVAL_USE_PARAGRAPH=True`), deterministic score aggregation (`0`, `1`, `2`), optional multi-vote median scoring, and deterministic short-circuiting for pure `"I don't know"` replies (while sending answers that include guesses to the LLM).
+  - **Reporter (`agents/reporter.py`)**: Generates a parent/teacher-friendly narrative report backed by deterministic code-computed scores (`scoring.py`), with an offline fallback report if Ollama is unreachable.
+- **Resilience Layer (`llm.py`, `graph.py`, `scoring.py`, `app.py`, `prepare_book.py`)**:
+  - Typed `LLMConnectionError` and `LLMParseError(ValueError)` exceptions.
+  - Automatic JSON/schema retry with elevated temperature (`LLM_JSON_RETRY_TEMPERATURE = 0.25`) and concise validation feedback (no wasted retries on connection errors).
+  - Graceful fallbacks across evaluator (`eval_failed=True`), interviewer, reporter, LangGraph routing, Streamlit UI, and `prepare_book.py` CLI.
+  - `scoring.summarize` excludes `eval_failed=True` items from level/overall averages so model errors never penalize a child's score.
+- **Stateful Conversation Flow & UI**: LangGraph state machine (`graph.py`) and Streamlit **Book Buddy** chat interface (`app.py`).
+- **Evaluation & Verification Suite (`eval/`)**: Evaluator benchmark harness (`eval/run_eval.py`), offline profile/question quality metrics (`eval/eval_pipeline.py`), and 4 LLM-free deterministic unit test suites.
+
+## Evaluator Benchmark Results (`qwen3:8b`, `votes=1`)
+
+| Benchmark | Mode & Context | Samples | Accuracy | Cohen's κ | Quadratic Weighted κ |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Baseline (`peter_rabbit`, `test_set.csv`) | `rubric` + sentence | 44 | 0.77 | 0.60 | 0.76 |
+| Calibrated & FAZ 4.5 (`peter_rabbit`, `test_set.csv`) | `checklist` + paragraph | 44 | **0.86** | **0.77** | **0.88** |
+| Blind Cross-Book Holdout (`alice_wonderland_faz4`, `test_set_holdout.csv`) | `checklist` + paragraph | 28 | **0.93** | **0.89** | **0.96** |
 
 ## Project Structure
 
 ```text
 MABQ/
 ├── agents/
-│   ├── analyzer.py       # Book text analysis and profile generation
-│   ├── planner.py        # Question generation, review, and evidence verification
-│   ├── interviewer.py    # Child-friendly questioning and follow-up hints
-│   ├── evaluator.py      # Rubric-based answer scoring (0-2)
-│   └── reporter.py       # Final comprehension report generation
-├── prompts/              # Prompt templates with {{placeholder}} variables
+│   ├── analyzer.py              # Smart chunking, grounding, Map-Reduce, atomic checkpoints
+│   ├── planner.py               # Prefilter, dedup, strict review, lazy round-trip, retry
+│   ├── interviewer.py           # Child-friendly questioning and safe follow-up hints
+│   ├── evaluator.py             # Checklist/rubric scoring (0-2), pure dont-know short-circuit
+│   └── reporter.py              # Final report generation + offline fallback report
+├── prompts/                     # English prompt templates with {{placeholder}} variables
 ├── data/
-│   ├── books/            # Input book texts (.txt)
-│   ├── profiles/         # Generated book profiles (.json)
-│   └── questions/        # Generated / curated question sets (.json)
+│   ├── books/                   # Input book texts (.txt)
+│   ├── profiles/                # Generated book profiles (.json) + .checkpoints/
+│   └── questions/               # Generated / curated question sets (.json)
 ├── eval/
-│   ├── run_eval.py       # Evaluator benchmark script
-│   ├── test_set.csv      # Human-labeled test answers
-│   └── results/          # Evaluation output CSVs
-├── app.py                # Streamlit "Book Buddy" web UI
-├── config.py             # Model, context window, and quiz configuration
-├── graph.py              # LangGraph conversation workflow
-├── llm.py                # Local Ollama wrapper and prompt renderer
-├── prepare_book.py       # CLI to analyze a book and generate questions
-├── schemas.py            # Pydantic data schemas
-├── scoring.py            # Deterministic score aggregation and reading signals
-├── verify_questions.py   # CLI to re-verify verbatim evidence in book text
+│   ├── eval_pipeline.py         # Offline Analyzer & Planner quality metrics CLI
+│   ├── run_eval.py              # Evaluator benchmark CLI (--mode, --test-set, --tag)
+│   ├── test_set.csv             # Calibration test set (peter_rabbit, 44 rows)
+│   ├── test_set_holdout.csv     # Blind cross-book holdout set (alice_wonderland_faz4, 28 rows)
+│   ├── test_analyzer_unit.py    # Deterministic Analyzer unit tests
+│   ├── test_planner_unit.py     # Deterministic Planner unit tests
+│   ├── test_evaluator_unit.py   # Deterministic Evaluator & graph unit tests
+│   ├── test_resilience_unit.py  # Deterministic Resilience, scoring & holdout unit tests
+│   └── results/                 # Saved benchmark CSVs and pipeline metric JSONs
+├── app.py                       # Streamlit "Book Buddy" web UI
+├── config.py                    # Model, context window, Analyzer/Planner/Evaluator settings
+├── graph.py                     # LangGraph conversation workflow
+├── llm.py                       # Local Ollama wrapper, retry logic, and prompt renderer
+├── prepare_book.py              # CLI to analyze a book and/or generate questions
+├── schemas.py                   # Pydantic data schemas
+├── scoring.py                   # Deterministic score aggregation (excludes eval_failed)
+├── verify_questions.py          # CLI to re-verify verbatim evidence (--check-only supported)
 └── requirements.txt
 ```
 
@@ -72,41 +90,63 @@ pip install -r requirements.txt
 
 ### 1. Prepare a Book (Profile & Questions)
 
-Generate a book profile and candidate quiz questions from a `.txt` book file:
+Run the full offline pipeline (analyze + plan):
 
 ```bash
-python prepare_book.py data/books/peter_rabbit.txt --title "The Tale of Peter Rabbit" --slug peter_rabbit
+python prepare_book.py data/books/peter_rabbit.txt --title "The Tale of Peter Rabbit" --slug peter_rabbit_v2
 ```
 
-After manually reviewing or editing `data/questions/<slug>.json`, you can re-verify that all question evidence quotes exist verbatim in the book text:
+Run only book analysis or only question planning from an existing profile:
 
 ```bash
-python verify_questions.py peter_rabbit
+python prepare_book.py data/books/alice_wonderland.txt --title "Alice's Adventures in Wonderland" --slug alice_v2 --analyze-only
+python prepare_book.py --slug alice_v2 --plan-only
+```
+
+Re-verify verbatim evidence quotes without modifying the file (`--check-only`) or update verification flags in place:
+
+```bash
+python verify_questions.py peter_rabbit_faz2 --check-only
+python verify_questions.py peter_rabbit_faz2
+```
+
+Evaluate offline profile and question quality metrics:
+
+```bash
+python eval/eval_pipeline.py --slug peter_rabbit_faz2
 ```
 
 ### 2. Run the Interactive Quiz App
-
-Launch the Streamlit interface:
 
 ```bash
 streamlit run app.py
 ```
 
-Select a prepared book, click **Start session**, and chat with **Book Buddy**. At the end of the session, the app displays the narrative report along with code-computed level scores and the raw evaluation log.
+Select a prepared book, click **Start session**, and chat with **Book Buddy**. If Ollama goes offline mid-session, the app surfaces a clear warning, excludes failed evaluations from averages, and falls back to a code-computed report at the end.
 
-### 3. Run the Evaluator Benchmark
+### 3. Run Evaluator Benchmarks
 
-Evaluate the `Evaluator` agent against `eval/test_set.csv`:
+Calibration set (`eval/test_set.csv`):
 
 ```bash
-python eval/run_eval.py --model qwen3:8b --votes 1 --slug peter_rabbit
+python eval/run_eval.py --model qwen3:8b --votes 1 --slug peter_rabbit --tag regcheck
 ```
 
-Results are printed to the console and saved under `eval/results/`.
+Blind cross-book holdout set (`eval/test_set_holdout.csv`):
+
+```bash
+python eval/run_eval.py --slug alice_wonderland_faz4 --test-set eval/test_set_holdout.csv --tag holdout_alice
+```
+
+### 4. Run Deterministic Unit Tests (No Ollama Required)
+
+```bash
+python -m unittest eval/test_analyzer_unit.py eval/test_planner_unit.py eval/test_evaluator_unit.py eval/test_resilience_unit.py
+```
 
 ## Configuration
 
-Key settings can be adjusted in `config.py`:
+Key settings in `config.py`:
 
 | Parameter | Default | Description |
 | --- | --- | --- |
@@ -114,6 +154,14 @@ Key settings can be adjusted in `config.py`:
 | `NUM_CTX` | `6144` | Context window size passed to Ollama |
 | `NUM_QUESTIONS` | `8` | Target number of quiz questions |
 | `MAX_FOLLOWUPS` | `1` | Maximum follow-up hints per question |
-| `EVAL_VOTES` | `1` | Number of evaluator runs per answer (median score taken) |
-| `OUTPUT_LANGUAGE` | `"English"` | Language of the generated final report (e.g., `"Turkish"`) |
-| `CANDIDATES_PER_CHUNK` | `5` | Number of candidate questions generated per book chunk |
+| `EVAL_VOTES` | `1` | Evaluator runs per answer (median taken when `> 1`) |
+| `OUTPUT_LANGUAGE` | `"English"` | Final narrative report language (e.g., `"Turkish"`) |
+| `CHUNK_MAX_WORDS` | `550` | Target word budget per book chunk |
+| `ANALYZER_MERGE_GROUP_SIZE` | `5` | Map-Reduce merge group size for long books |
+| `ANALYZER_MIN_FRONTMATTER_WORDS` | `80` | Minimum words to keep pre-chapter-1 frontmatter |
+| `ANALYZER_MIN_TAIL_CHUNK_WORDS` | `50` | Minimum words before merging a trailing chunk into the previous one |
+| `LLM_JSON_RETRY_TEMPERATURE` | `0.25` | Minimum temperature used on JSON/schema retry attempts |
+| `PLANNER_TARGET_CANDIDATES` | `28` | Target candidate pool size for medium/long books |
+| `PLANNER_MAX_RETRY_ROUNDS` | `2` | Targeted retry rounds for missing Bloom levels |
+| `EVAL_MODE` | `"checklist"` | Default evaluator mode (`"checklist"` or `"rubric"`) |
+| `EVAL_USE_PARAGRAPH` | `True` | Use `evidence_paragraph` context (falls back to `evidence`) |

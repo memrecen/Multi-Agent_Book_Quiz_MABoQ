@@ -1,9 +1,12 @@
 """FAZ 4.5 Dayanıklılık (Resilience) Katmanı ve Holdout Eval için LLM çağırmayan birim testleri."""
 
 import csv
+import io
 import json
 import sys
+import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,6 +19,8 @@ if str(ROOT) not in sys.path:
 import config
 import graph
 import llm
+import prepare_book
+import scoring
 from agents import evaluator, interviewer, reporter
 from eval.run_eval import DEFAULT_TEST_SET, build_output_path, build_parser
 from schemas import Evaluation
@@ -290,6 +295,156 @@ class TestHoldoutEvalInfrastructure(unittest.TestCase):
                 self.assertIn(r["answer_type"], ("dont_know", "irrelevant"))
 
         self.assertEqual(found_levels, {"recall", "comprehension", "inference", "theme_emotion"})
+
+
+class TestScoringAndPrepareBookCLI(unittest.TestCase):
+    def test_scoring_excludes_eval_failed_items(self):
+        history = [
+            {
+                "question": _sample_question(1, "recall"),
+                "answer": "a teacup and bread-and-butter",
+                "evaluation": {
+                    "score": 2,
+                    "reasoning": "Complete.",
+                    "missing": "",
+                    "child_said_dont_know": False,
+                },
+            },
+            {
+                "question": _sample_question(2, "comprehension"),
+                "answer": "the cook threw pans",
+                "evaluation": {
+                    "score": 0,
+                    "reasoning": "Evaluation unavailable (LLMConnectionError).",
+                    "missing": "",
+                    "child_said_dont_know": False,
+                    "eval_failed": True,
+                },
+            },
+        ]
+        s = scoring.summarize(history)
+        self.assertEqual(s["overall_average"], 2.0)
+        self.assertEqual(s["overall_label"], "High")
+        self.assertEqual(s["scored_questions"], 1)
+        self.assertEqual(s["failed_count"], 1)
+        self.assertEqual(s["read_signal"], "strong signs the child read the book")
+        self.assertIn("recall", s["levels"])
+        self.assertNotIn("comprehension", s["levels"])
+
+    def test_scoring_all_eval_failed_returns_na_and_clean_fallback_report(self):
+        history = [
+            {
+                "question": _sample_question(1, "recall"),
+                "answer": "a teacup",
+                "evaluation": {
+                    "score": 0,
+                    "reasoning": "Evaluation unavailable (LLMConnectionError).",
+                    "missing": "",
+                    "child_said_dont_know": False,
+                    "eval_failed": True,
+                },
+            },
+            {
+                "question": _sample_question(2, "inference"),
+                "answer": "she was curious",
+                "evaluation": {
+                    "score": 0,
+                    "reasoning": "Evaluation unavailable (LLMParseError).",
+                    "missing": "",
+                    "child_said_dont_know": False,
+                    "eval_failed": True,
+                },
+            },
+        ]
+        s = scoring.summarize(history)
+        self.assertIsNone(s["overall_average"])
+        self.assertEqual(s["overall_label"], "N/A")
+        self.assertEqual(s["read_signal"], "unknown")
+        self.assertEqual(s["scored_questions"], 0)
+        self.assertEqual(s["failed_count"], 2)
+        self.assertEqual(s["levels"], {})
+
+        with patch.object(reporter, "chat", side_effect=llm.LLMConnectionError("offline")):
+            rep = reporter.generate_report(history)
+        self.assertIn("Overall: N/A (no answers could be scored)", rep)
+        self.assertNotIn("None/2.00", rep)
+        self.assertIn("2 of 2 answer(s) could not be automatically scored", rep)
+
+    def test_prepare_book_cli_handles_llm_connection_error_cleanly(self):
+        argv = [
+            "prepare_book.py",
+            "data/books/peter_rabbit.txt",
+            "--title",
+            "Test Book",
+            "--slug",
+            "__nonexistent_test_slug__",
+            "--analyze-only",
+        ]
+        buf = io.StringIO()
+        with patch.object(sys, "argv", argv):
+            with patch.object(
+                prepare_book,
+                "analyze_book",
+                side_effect=llm.LLMConnectionError("connection refused"),
+            ):
+                with redirect_stderr(buf):
+                    with self.assertRaises(SystemExit) as cm:
+                        prepare_book.main()
+
+        err_out = buf.getvalue()
+        self.assertEqual(cm.exception.code, 1)
+        self.assertIn("ERROR: Could not reach the local Ollama service", err_out)
+        self.assertIn("checkpoint", err_out)
+        self.assertNotIn("Traceback", err_out)
+
+    def test_prepare_book_cli_handles_plan_connection_error_and_value_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1) ValueError (ör. checkpoint uyuşmazlığı) temiz stderr + exit 1
+            argv_val = [
+                "prepare_book.py",
+                "data/books/peter_rabbit.txt",
+                "--title",
+                "Test Book",
+                "--slug",
+                "__nonexistent_test_slug__",
+                "--analyze-only",
+            ]
+            buf_val = io.StringIO()
+            with patch.object(sys, "argv", argv_val):
+                with patch.object(
+                    prepare_book,
+                    "analyze_book",
+                    side_effect=ValueError("Checkpoint mismatch"),
+                ):
+                    with redirect_stderr(buf_val):
+                        with self.assertRaises(SystemExit) as cm_val:
+                            prepare_book.main()
+            self.assertEqual(cm_val.exception.code, 1)
+            self.assertIn("ERROR: Book analysis failed: Checkpoint mismatch", buf_val.getvalue())
+            self.assertNotIn("Traceback", buf_val.getvalue())
+
+            # 2) plan_questions sırasında LLMConnectionError -> --plan-only notu + exit 1
+            argv_plan = [
+                "prepare_book.py",
+                "--slug",
+                "peter_rabbit",
+                "--plan-only",
+                "--overwrite",
+            ]
+            buf_plan = io.StringIO()
+            with patch.object(sys, "argv", argv_plan):
+                with patch.object(
+                    prepare_book,
+                    "plan_questions",
+                    side_effect=llm.LLMConnectionError("offline during plan"),
+                ):
+                    with redirect_stderr(buf_plan):
+                        with self.assertRaises(SystemExit) as cm_plan:
+                            prepare_book.main()
+            self.assertEqual(cm_plan.exception.code, 1)
+            self.assertIn("ERROR: Could not reach the local Ollama service during question planning", buf_plan.getvalue())
+            self.assertIn("--plan-only", buf_plan.getvalue())
+            self.assertNotIn("Traceback", buf_plan.getvalue())
 
 
 if __name__ == "__main__":

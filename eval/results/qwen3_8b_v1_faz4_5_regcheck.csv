@@ -1,0 +1,45 @@
+question_id,answer_type,child_answer,human_score,note,level,model_score,model_reasoning
+1,correct,blue,2,,recall,2,"The child correctly identified the jacket color as blue, which matches the reference answer."
+1,broken_english,it was blu jacket,2,,recall,2,"The child correctly identified the jacket color as blue, even with the spelling mistake."
+1,wrong,red,0,,recall,0,"The reference answer is 'blue', but the child answered 'red', which is incorrect."
+1,irrelevant,he likes carrots,0,,recall,0,The child's answer 'he likes carrots' is unrelated to the question about the color of Peter's jacket and does not address the reference answer 'blue'.
+1,dont_know,i dont know,0,,recall,0,Child indicated they did not know.
+2,correct,his shoes,2,,recall,2,"The child correctly identified that Peter lost his shoes, which is explicitly stated in the evidence."
+2,broken_english,shoee,2,,recall,2,"The child's answer 'shoee' is a misspelling of 'shoes', which is the correct answer from the reference and evidence."
+2,partial,his clothes,1,borderline,recall,0,"The child answered 'his clothes' instead of 'his shoes', which is the correct answer based on the evidence."
+2,wrong,his hat,0,,recall,0,"The child answered 'his hat', but the reference answer is 'his shoes'."
+2,dont_know,i dont know,0,,recall,0,Child indicated they did not know.
+3,correct,she grew herbs and rabbit tobacco,2,,recall,2,"The child correctly identified what Peter's mother grew in her field, matching the reference answer."
+3,correct,lavender,2,,recall,2,"The child correctly identified lavender as what Peter's mother grew, which matches the reference (rabbit tobacco = lavender)."
+3,partial,herbs,1,borderline,recall,2,"The child correctly identified that Peter's mother grew herbs, which is explicitly stated in the evidence."
+3,wrong,carrots and lettuce,0,confuses with McGregor's garden,recall,0,"The child answered 'carrots and lettuce', which is not mentioned in the evidence or reference. The correct answer is 'herbs and rabbit tobacco (which is lavender)' as stated in the reference."
+3,guess_without_reading,vegetables,0,,recall,0,"The child answered 'vegetables', which is not mentioned in the evidence or reference. The correct answer is 'herbs and rabbit tobacco (which is lavender)' as stated in the reference."
+3,dont_know,no idea,0,,recall,0,Child indicated they did not know.
+4,correct,because peter ate his vegetables,2,,comprehension,0,"The child's answer refers to Peter eating vegetables, but the reference states Peter was stealing from the garden. The child's answer does not capture the core action of stealing."
+4,broken_english,peter steal his garden,2,,comprehension,2,The child's answer 'peter steal his garden' conveys the core meaning of the reference answer 'because Peter was stealing from his garden'.
+4,partial,because he was angry,1,,comprehension,0,The child's answer 'because he was angry' does not match the reference answer which states Peter was chased because he was stealing from the garden. The child's answer is unrelated to the evidence.
+4,partial,because peter was in his garden,1,borderline,comprehension,1,"The child mentions Peter was in the garden, but does not explicitly state he was stealing, which is the core reason from the reference."
+4,wrong,because peter was rude to him,0,,comprehension,0,"The child's answer 'because peter was rude to him' does not match the reference or evidence, which clearly state Peter was stealing from the garden."
+4,dont_know,i dont know,0,,comprehension,0,Child indicated they did not know.
+5,correct,mr mcgregor chased him and peter jumped out the window,2,,comprehension,2,"The child correctly identifies that Peter jumped out of a window after sneezing, which matches the reference."
+5,correct,the man tried to put his foot on him,2,borderline,comprehension,2,The child correctly identifies the core action from the reference: Mr. McGregor tried to put his foot on Peter.
+5,partial,peter ran,1,,comprehension,1,"The child's answer 'peter ran' is incomplete and does not capture the specific action of jumping out of a window, which is explicitly mentioned in the reference."
+5,wrong,peter went home,0,,comprehension,0,The child's answer 'peter went home' does not match the reference point 'Peter jumped out of a window'.
+5,dont_know,i dont remember,0,,comprehension,0,Child indicated they did not know.
+6,correct,because he heard cats are dangerous from his cousin,2,,inference,2,"The child correctly identifies the reason Peter went away quietly as being aware of the danger of cats, which matches the reference."
+6,broken_english,cat is dangerous,2,,inference,2,"The child correctly identifies the reason Peter avoided the cat as dangerous, which matches the reference."
+6,partial,because he was scared,1,,inference,0,"The child's answer 'because he was scared' does not directly convey the reason given in the reference, which is that Peter knew cats were dangerous based on what he heard from his cousin. The child's answer is a possible reaction but not the stated reason."
+6,wrong,because he liked the cat,0,,inference,0,The child's answer 'because he liked the cat' contradicts the reference which states Peter knew cats were dangerous.
+6,dont_know,i dont know,0,,inference,0,Child indicated they did not know.
+7,correct,i would hide and look for the gate,2,,inference,2,"The child's answer includes 'hide', which is one of the suggested sensible ideas from the reference."
+7,broken_english,i go quiet and find door,2,,inference,2,"The child's answer 'i go quiet and find door' conveys the core idea of staying calm and finding a way out, which aligns with the reference answer."
+7,wrong,i would eat more vegetables,0,,inference,0,"The child's answer 'i would eat more vegetables' is unrelated to the situation described in the passage, which involves Peter being chased by Mr. McGregor and trying to escape the garden. The reference answer suggests actions like staying calm, hiding, looking for the gate, etc., but the child's answer does not align with any of these."
+7,irrelevant,i like rabbits,0,,inference,0,The child's answer 'I like rabbits' is irrelevant to the question and does not address what Peter would do in his situation.
+7,dont_know,i dont know,0,,inference,0,Child indicated they did not know.
+8,correct,we should listen to our mother,2,,theme_emotion,2,The child's answer directly matches the core message of the reference answer.
+8,correct,if you dont listen to your mom you can get in trouble like peter,2,,theme_emotion,2,"The child correctly identifies the core lesson of the story, which is to listen to your mother, even though they added the consequence of getting in trouble, which is optional in the reference."
+8,broken_english,listen mom or bad things,2,,theme_emotion,2,"The child's answer 'listen mom or bad things' conveys the core message of the reference, which is to listen to your mother. The child's answer is a simplified version of the reference's main point and does not contradict the evidence."
+8,partial,peter was naughty,1,borderline,theme_emotion,0,"The child's answer focuses on Peter being naughty, which is not the core lesson about listening to your mother from the reference or evidence."
+8,wrong,you should always go into gardens,0,,theme_emotion,0,The child's answer 'you should always go into gardens' contradicts the reference point 'listen to your mother' and the evidence shows the rabbits were told not to go into Mr. McGregor's garden.
+8,guess_without_reading,be kind to others,0,,theme_emotion,0,"The child's answer 'be kind to others' does not directly address the lesson about listening to your mother, which is the core point of the reference answer."
+8,dont_know,i dont know,0,,theme_emotion,0,Child indicated they did not know.

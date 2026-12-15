@@ -13,23 +13,39 @@ def _clean(answer: str) -> str:
 
 def _fallback_report(summary: dict, history: list[dict]) -> str:
     """Lokal LLM ulaşılamadığında kodla hesaplanan özetten okunaklı yedek rapor üret."""
+    if summary.get("overall_average") is None:
+        overall_line = f"Overall: {summary['overall_label']} (no answers could be scored)"
+    else:
+        overall_line = (
+            f"Overall: {summary['overall_label']} "
+            f"(average {summary['overall_average']}/2.00)"
+        )
+
     lines = [
         "Reading Session Summary (Offline Fallback)",
         "",
         "Note: The local language model could not be reached, so this report shows "
         "the code-computed summary directly.",
         "",
-        f"Overall: {summary['overall_label']} (average {summary['overall_average']}/2.00)",
+        overall_line,
         f"Reading signal: {summary['read_signal']}",
         "",
         "Breakdown by skill:",
     ]
-    for lv, info in summary.get("levels", {}).items():
-        lines.append(
-            f"- {lv}: {info['label']} (average {info['average']}/2.00, "
-            f"n={info['n_questions']})"
-        )
-    failed_count = sum(1 for h in history if h.get("evaluation", {}).get("eval_failed"))
+    levels = summary.get("levels", {})
+    if levels:
+        for lv, info in levels.items():
+            lines.append(
+                f"- {lv}: {info['label']} (average {info['average']}/2.00, "
+                f"n={info['n_questions']})"
+            )
+    else:
+        lines.append("- No scored categories available.")
+
+    failed_count = summary.get(
+        "failed_count",
+        sum(1 for h in history if h.get("evaluation", {}).get("eval_failed")),
+    )
     if failed_count:
         lines.append("")
         lines.append(

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from agents.analyzer import analyze_book
 from agents.planner import plan_questions
+from llm import LLMConnectionError
 
 
 def main() -> None:
@@ -76,13 +77,25 @@ def main() -> None:
         print(f"Loaded existing profile: {profile_path}")
     else:
         checkpoint_path = Path(f"data/profiles/.checkpoints/{args.slug}.checkpoint.json")
-        profile = analyze_book(
-            args.book_path,
-            args.title,
-            checkpoint_path=checkpoint_path,
-            resume=not args.no_resume,
-            keep_checkpoint=args.keep_checkpoint,
-        )
+        try:
+            profile = analyze_book(
+                args.book_path,
+                args.title,
+                checkpoint_path=checkpoint_path,
+                resume=not args.no_resume,
+                keep_checkpoint=args.keep_checkpoint,
+            )
+        except LLMConnectionError as err:
+            print(
+                f"ERROR: Could not reach the local Ollama service during book analysis: {err}\n"
+                f"Make sure Ollama is running. Any completed chunks are preserved in "
+                f"checkpoint '{checkpoint_path}'; re-run the same command to resume.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        except ValueError as err:
+            print(f"ERROR: Book analysis failed: {err}", file=sys.stderr)
+            sys.exit(1)
         profile_path.parent.mkdir(parents=True, exist_ok=True)
         profile_path.write_text(
             json.dumps(profile, indent=2, ensure_ascii=False), encoding="utf-8"
@@ -92,7 +105,19 @@ def main() -> None:
         if args.analyze_only:
             return
 
-    questions = plan_questions(profile)
+    try:
+        questions = plan_questions(profile)
+    except LLMConnectionError as err:
+        print(
+            f"ERROR: Could not reach the local Ollama service during question planning: {err}\n"
+            f"Make sure Ollama is running. Your book profile is saved at '{profile_path}'; "
+            f"you can resume question generation with --plan-only.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    except ValueError as err:
+        print(f"ERROR: Question planning failed: {err}", file=sys.stderr)
+        sys.exit(1)
     questions_path.parent.mkdir(parents=True, exist_ok=True)
     questions_path.write_text(
         json.dumps(questions, indent=2, ensure_ascii=False), encoding="utf-8"
