@@ -324,6 +324,89 @@ class TestRollingContextGroundingMapReduceCheckpoint(unittest.TestCase):
             # Temiz bitişte checkpoint silinmiş olmalı
             self.assertFalse(ckpt_path.exists())
 
+    def test_alice_like_12_chapter_50_chunk_stress_pipeline(self):
+        """12 bölümlü / ~50 parçalı Alice-benzeri uzun kitapta chunking, Map-Reduce ve eval_pipeline stres testi."""
+        romans = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"]
+        para_template = (
+            "WonderHero{idx} walked past the tall hedge carrying silver key{idx} and met "
+            "TalkingHare{idx} beside the quiet tea table while reading curious notes about "
+            "the garden door and listening carefully to every strange riddle spoken nearby. "
+        )
+        # Her paragraf ~140 kelime; bölüm başına 16 paragraf -> ~2.240 kelime/bölüm -> ~26.800 kelime toplam (~48-52 parça)
+        sections = []
+        for idx, rom in enumerate(romans, 1):
+            para = (para_template.format(idx=idx) * 4).strip()
+            body = "\n\n".join([para] * 16)
+            sections.append(f"CHAPTER {rom}.\nSubtitle {idx}\n\n{body}")
+        book_text = "\n\n".join(sections)
+
+        chunks = analyzer.split_book_chunks(book_text, max_words=config.CHUNK_MAX_WORDS)
+        uniq_chapters = sorted({c["chapter_num"] for c in chunks})
+        self.assertEqual(uniq_chapters, list(range(1, 13)))
+        self.assertGreaterEqual(len(chunks), 45)
+        self.assertLessEqual(len(chunks), 55)
+        self.assertTrue(all(c["chapter_title"].startswith("CHAPTER ") for c in chunks))
+        self.assertTrue(all(len(c["text"].split()) >= 100 for c in chunks))
+
+        calls = []
+
+        def fake_chat_json(prompt, schema=None, temperature=None, **kwargs):
+            calls.append({"schema": schema, "temperature": temperature, "prompt": prompt})
+            if schema is ChapterAnalysis:
+                idx = sum(1 for c in calls if c["schema"] is ChapterAnalysis)
+                ch_i = chunks[idx - 1]["chapter_num"]
+                return ChapterAnalysis(
+                    summary=f"WonderHero{ch_i} meets TalkingHare{ch_i} near the tea table with key{ch_i}. " * 3,
+                    characters=[{"name": f"WonderHero{ch_i}", "trait": "curious"}],
+                    events=[f"WonderHero{ch_i} carries silver key{ch_i}."],
+                    setting="The garden",
+                    emotions=["curiosity"],
+                    possible_lesson="Stay observant.",
+                    key_quotes=[f"carrying silver key{ch_i} and met TalkingHare{ch_i}"],
+                ).model_dump()
+            if schema is SectionSummary:
+                return SectionSummary(
+                    summary="WonderHero travels through twelve chapters meeting TalkingHare and collecting keys.",
+                    characters=[{"name": "WonderHero1", "trait": "curious"}],
+                    key_events=["WonderHero explores the garden."],
+                    key_details=["carrying silver key1 and met TalkingHare1"],
+                    themes_or_lessons=["Stay observant."],
+                ).model_dump()
+            if schema is GlobalAnalysis:
+                return GlobalAnalysis(
+                    overall_summary="WonderHero explores twelve chapters of a curious garden.",
+                    main_characters=[{"name": "WonderHero1", "role": "explorer"}],
+                    main_idea="Curiosity leads through strange riddles.",
+                    central_message="Stay observant.",
+                    key_details=[
+                        "WonderHero1 walked past the tall hedge carrying silver key1",
+                        "WonderHero6 walked past the tall hedge carrying silver key6",
+                        "WonderHero12 walked past the tall hedge carrying silver key12",
+                    ],
+                ).model_dump()
+            raise AssertionError(f"Unexpected schema: {schema}")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            book_path = Path(tmp) / "alice_like.txt"
+            book_path.write_text(book_text, encoding="utf-8")
+            with patch.object(analyzer, "chat_json", side_effect=fake_chat_json):
+                profile = analyzer.analyze_book(str(book_path), "Alice-Like Stress Book")
+
+        self.assertEqual(len(profile["chapters"]), len(chunks))
+        self.assertGreater(profile["grounding"]["merge_calls"], 0)
+        merge_and_global = [c for c in calls if c["schema"] in (SectionSummary, GlobalAnalysis)]
+        self.assertGreaterEqual(len(merge_and_global), 2)
+        for c in merge_and_global:
+            self.assertLess(len(c["prompt"]) / 3.5, config.NUM_CTX * 0.75)
+
+        metrics, _ = evaluate_profile(profile)
+        self.assertEqual(metrics["unique_chapter_count"], 12)
+        self.assertEqual(
+            metrics["grounding_summary"]["merge_calls"],
+            profile["grounding"]["merge_calls"],
+        )
+        self.assertEqual(metrics["missing_or_empty_fields"]["total_missing_or_empty_count"], 0)
+
     def test_prepare_book_refuses_overwrite_without_flag(self):
         proc = subprocess.run(
             [

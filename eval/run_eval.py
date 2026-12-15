@@ -55,7 +55,7 @@ def build_output_path(
     return ROOT / "eval" / "results" / f"{safe_model}_v{votes}_{suffix}.csv"
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Evaluator A/B değerlendirme betiği (rubric/checklist × sent/para)."
     )
@@ -65,9 +65,9 @@ def main() -> None:
     parser.add_argument("--mode", choices=list(VALID_MODES), default=config.EVAL_MODE)
     parser.add_argument(
         "--use-paragraph",
-        action="store_true",
-        default=False,
-        help="Kanıt cümlesi yerine paragraf/komşu pencere bağlamını kullan.",
+        action=argparse.BooleanOptionalAction,
+        default=config.EVAL_USE_PARAGRAPH,
+        help="Kanıt cümlesi yerine paragraf/komşu pencere bağlamını kullan (--no-use-paragraph ile kapatılır).",
     )
     parser.add_argument(
         "--tag",
@@ -79,7 +79,11 @@ def main() -> None:
         default="eval/results/qwen3_8b_v1.csv",
         help="Metrik farkı (delta) kıyaslaması için baseline CSV yolu.",
     )
-    args = parser.parse_args()
+    return parser
+
+
+def main() -> None:
+    args = build_parser().parse_args()
 
     config.MODEL = args.model
     config.EVAL_VOTES = args.votes

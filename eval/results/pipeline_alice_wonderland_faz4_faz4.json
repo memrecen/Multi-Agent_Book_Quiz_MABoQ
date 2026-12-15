@@ -1,0 +1,209 @@
+{
+  "slug": "alice_wonderland_faz4",
+  "tag": "faz4",
+  "profile_metrics": {
+    "title": "Alice's Adventures in Wonderland",
+    "chunk_count": 55,
+    "unique_chapter_count": 13,
+    "grounding_summary": {
+      "merge_calls": 20
+    },
+    "chunk_word_counts": {
+      "per_chunk": [
+        14,
+        548,
+        541,
+        545,
+        545,
+        7,
+        541,
+        539,
+        548,
+        471,
+        552,
+        540,
+        539,
+        71,
+        541,
+        544,
+        545,
+        545,
+        441,
+        551,
+        545,
+        546,
+        544,
+        547,
+        546,
+        548,
+        549,
+        403,
+        547,
+        549,
+        548,
+        549,
+        94,
+        542,
+        550,
+        542,
+        540,
+        313,
+        539,
+        549,
+        543,
+        550,
+        91,
+        552,
+        545,
+        542,
+        391,
+        544,
+        543,
+        549,
+        242,
+        544,
+        549,
+        548,
+        464
+      ],
+      "total_words": 26455,
+      "min_words": 7,
+      "max_words": 552,
+      "avg_words": 481.0
+    },
+    "context_usage": {
+      "chapter_analyses_chars": 68677,
+      "chapter_analyses_est_tokens": 17169.2,
+      "global_prompt_est_tokens": 17330.0,
+      "num_ctx": 6144,
+      "ctx_ratio": 2.7945,
+      "global_prompt_ctx_ratio": 2.8206
+    },
+    "character_verification": {
+      "global_main_characters": {
+        "total": 5,
+        "exact_verified": 5,
+        "exact_rate": 1.0,
+        "part_verified": 5,
+        "part_rate": 1.0,
+        "unverified": []
+      },
+      "chapter_characters": {
+        "total": 160,
+        "exact_verified": 160,
+        "exact_rate": 1.0,
+        "part_verified": 160,
+        "part_rate": 1.0,
+        "unverified": []
+      }
+    },
+    "key_details_verification": {
+      "total": 5,
+      "exact_in_book_count": 4,
+      "exact_in_book_rate": 0.8,
+      "grounded_count": 5,
+      "grounded_rate": 1.0,
+      "token_coverage_avg": 1.0,
+      "grounded_threshold": 0.7,
+      "details": [
+        {
+          "text": "Alice’s Adventures in Wonderland, by Lewis Carroll",
+          "exact_in_book": false,
+          "token_coverage": 1.0,
+          "grounded": true,
+          "ungrounded_tokens": []
+        },
+        {
+          "text": "THE MILLENNIUM FULCRUM EDITION 3.0",
+          "exact_in_book": true,
+          "token_coverage": 1.0,
+          "grounded": true,
+          "ungrounded_tokens": []
+        },
+        {
+          "text": "Contents",
+          "exact_in_book": true,
+          "token_coverage": 1.0,
+          "grounded": true,
+          "ungrounded_tokens": []
+        },
+        {
+          "text": "Oh dear! Oh dear! I shall be late!",
+          "exact_in_book": true,
+          "token_coverage": 1.0,
+          "grounded": true,
+          "ungrounded_tokens": []
+        },
+        {
+          "text": "Don’t you mean ‘purpose’?",
+          "exact_in_book": true,
+          "token_coverage": 1.0,
+          "grounded": true,
+          "ungrounded_tokens": []
+        }
+      ]
+    },
+    "missing_or_empty_fields": {
+      "chapter_missing_or_empty_count": 2,
+      "chapter_issues": [
+        "chapter 1: empty 'characters'",
+        "chapter 1: empty 'emotions'"
+      ],
+      "chapter_empty_possible_lesson_count": 1,
+      "global_missing_or_empty_count": 0,
+      "global_issues": [],
+      "total_missing_or_empty_count": 2
+    }
+  },
+  "question_metrics": {
+    "total_questions": 8,
+    "level_distribution": {
+      "theme_emotion": 1,
+      "recall": 3,
+      "comprehension": 2,
+      "inference": 2
+    },
+    "quota": {
+      "recall": 3,
+      "comprehension": 2,
+      "inference": 2,
+      "theme_emotion": 1
+    },
+    "quota_diff": {
+      "recall": 0,
+      "comprehension": 0,
+      "inference": 0,
+      "theme_emotion": 0
+    },
+    "evidence_verified_flag_count": 8,
+    "evidence_verified_flag_rate": 1.0,
+    "evidence_reverified_count": 8,
+    "evidence_reverified_rate": 1.0,
+    "short_evidence_threshold": 5,
+    "short_evidence_count": 0,
+    "short_evidence_ids": [],
+    "duplicate_evidence_jaccard_threshold": 0.6,
+    "duplicate_evidence_count": 0,
+    "duplicate_evidence_pairs": [],
+    "yes_no_question_count": 0,
+    "yes_no_question_ids": [],
+    "max_reference_answer_words": 15,
+    "long_reference_answer_count": 2,
+    "long_reference_answer_ids": [
+      5,
+      8
+    ],
+    "long_reference_answer_without_optional_count": 0,
+    "long_reference_answer_without_optional_ids": [],
+    "review_failed_leaked_count": 0,
+    "review_failed_leaked_ids": [],
+    "review_field_missing_count": 0,
+    "review_field_missing_ids": [],
+    "roundtrip_failed_count": 0,
+    "roundtrip_failed_ids": [],
+    "evidence_paragraph_filled_count": 8,
+    "evidence_paragraph_filled_rate": 1.0,
+    "evidence_paragraph_max_words": 134,
+    "evidence_paragraph_over_limit_ids": []
+  }
+}

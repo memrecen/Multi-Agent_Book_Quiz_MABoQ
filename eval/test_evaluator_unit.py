@@ -2,6 +2,7 @@
 
 import json
 import re
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -14,7 +15,7 @@ if str(ROOT) not in sys.path:
 import config
 import graph
 from agents import evaluator, planner
-from eval.run_eval import build_output_path, enrich_questions_with_paragraphs
+from eval.run_eval import build_output_path, build_parser, enrich_questions_with_paragraphs
 from schemas import ChecklistEvaluation, Evaluation, Question
 
 
@@ -227,6 +228,26 @@ class TestEvaluatorModesAndVotes(unittest.TestCase):
         with self.assertRaises(ValueError):
             evaluator.evaluate(_sample_question(), "blue", mode="unknown")
 
+    def test_config_defaults_use_checklist_and_paragraph(self):
+        """FAZ 4 terfisi: varsayılan değerlendirme checklist + evidence_paragraph olmalı."""
+        self.assertEqual(config.EVAL_MODE, "checklist")
+        self.assertTrue(config.EVAL_USE_PARAGRAPH)
+
+        q = _sample_question(with_paragraph=True)
+        fake_cl = {
+            "items": [{"point": "stealing from garden", "status": "full"}],
+            "contradicts_evidence": False,
+            "reasoning": "Complete.",
+            "missing": "",
+            "child_said_dont_know": False,
+        }
+        with patch.object(evaluator, "chat_json", return_value=fake_cl) as mock_chat:
+            with patch.object(config, "EVAL_VOTES", 1):
+                res = evaluator.evaluate(q, "he stole vegetables from the garden")
+                self.assertEqual(mock_chat.call_args.kwargs["schema"], ChecklistEvaluation)
+                self.assertIn("radishes", mock_chat.call_args.args[0])
+                self.assertEqual(res["score"], 2)
+
     def test_eval_votes_median_selection(self):
         q = _sample_question()
         votes_rubric = [
@@ -372,6 +393,74 @@ class TestRunEvalHelpersAndCompatibility(unittest.TestCase):
             text = (ROOT / "prompts" / fname).read_text(encoding="utf-8")
             found = set(re.findall(r"\{\{(\w+)\}\}", text))
             self.assertEqual(found, expected, f"{fname} placeholder uyuşmazlığı")
+
+    def test_evaluator_prompts_have_no_test_book_leakage(self):
+        """Test kitabına özgü isim/nesne/olay terimleri evaluator promptlarına sızmamalı."""
+        forbidden_terms = (
+            "peter",
+            "mcgregor",
+            "rabbit",
+            "benjamin",
+            "bunny",
+            "jacket",
+            "shoes",
+            "lavender",
+            "tobacco",
+            "cabbages",
+            "potatoes",
+            "radishes",
+            "sneezed",
+            "kertyschoo",
+            "gooseberry",
+        )
+        pattern = re.compile(r"\b(" + "|".join(forbidden_terms) + r")\b", re.IGNORECASE)
+        for fname in ("evaluator.txt", "evaluator_checklist.txt"):
+            text = (ROOT / "prompts" / fname).read_text(encoding="utf-8")
+            matches = pattern.findall(text)
+            self.assertEqual(
+                matches,
+                [],
+                f"{fname} içinde test kitabına özgü terim sızıntısı: {matches}",
+            )
+
+    def test_evaluator_prompts_within_word_budget(self):
+        """8B modelin kural kaçırmaması için evaluator promptları <= 650 kelime kalmalı."""
+        for fname in ("evaluator.txt", "evaluator_checklist.txt"):
+            text = (ROOT / "prompts" / fname).read_text(encoding="utf-8")
+            word_count = len(text.split())
+            self.assertLessEqual(
+                word_count,
+                650,
+                f"{fname} kelime bütçesini aştı: {word_count} > 650",
+            )
+
+    def test_run_eval_parser_defaults_and_no_use_paragraph(self):
+        """run_eval.py varsayılanları config.py ile uyumlu olmalı ve --no-use-paragraph çalışmalı."""
+        parser = build_parser()
+        args_default = parser.parse_args([])
+        self.assertEqual(args_default.mode, "checklist")
+        self.assertTrue(args_default.use_paragraph)
+
+        args_sent = parser.parse_args(["--mode", "rubric", "--no-use-paragraph"])
+        self.assertEqual(args_sent.mode, "rubric")
+        self.assertFalse(args_sent.use_paragraph)
+
+        args_para = parser.parse_args(["--use-paragraph"])
+        self.assertTrue(args_para.use_paragraph)
+
+    def test_verify_questions_check_only_does_not_modify_file(self):
+        """verify_questions.py --check-only hedef soru dosyasını değiştirmeden doğrulamalı."""
+        qpath = ROOT / "data" / "questions" / "peter_rabbit_faz2.json"
+        before = qpath.read_bytes()
+        proc = subprocess.run(
+            [sys.executable, str(ROOT / "verify_questions.py"), "peter_rabbit_faz2", "--check-only"],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("check-only (not written)", proc.stdout)
+        self.assertEqual(qpath.read_bytes(), before)
 
 
 if __name__ == "__main__":

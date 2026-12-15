@@ -198,9 +198,18 @@ def evaluate_profile(profile: dict) -> tuple[dict, str]:
     ]
     key_details = global_info.get("key_details", []) if isinstance(global_info, dict) else []
 
+    chapter_nums = {c.get("chapter_num") for c in chapters if c.get("chapter_num") is not None}
+    unique_chapter_count = len(chapter_nums) if chapter_nums else None
+    grounding = profile.get("grounding") or {}
+    merge_calls = grounding.get("merge_calls") if isinstance(grounding, dict) else None
+
     metrics = {
         "title": profile.get("title", ""),
         "chunk_count": len(chapters),
+        "unique_chapter_count": unique_chapter_count,
+        "grounding_summary": {
+            "merge_calls": merge_calls,
+        },
         "chunk_word_counts": {
             "per_chunk": word_counts,
             "total_words": total_words,
@@ -246,6 +255,10 @@ def evaluate_questions(questions: list[dict], norm_book: str) -> dict:
     long_ref_no_opt_ids = []
     review_failed_ids = []
     review_missing_ids = []
+    roundtrip_failed_ids = []
+    para_filled = 0
+    para_word_counts = []
+    para_over_limit_ids = []
 
     norm_evidences = []
     token_sets = []
@@ -279,6 +292,17 @@ def evaluate_questions(questions: list[dict], norm_book: str) -> dict:
             review_missing_ids.append(qid)
         elif q.get("review_ok") is False:
             review_failed_ids.append(qid)
+
+        if q.get("roundtrip_ok") is False:
+            roundtrip_failed_ids.append(qid)
+
+        para_raw = str(q.get("evidence_paragraph", "")).strip()
+        if para_raw:
+            para_filled += 1
+            pw = len(para_raw.split())
+            para_word_counts.append(pw)
+            if pw > config.EVAL_PARAGRAPH_MAX_WORDS:
+                para_over_limit_ids.append(qid)
 
         norm_evidences.append((qid, ev_norm))
         token_sets.append(set(_tokens(ev_raw)))
@@ -335,6 +359,12 @@ def evaluate_questions(questions: list[dict], norm_book: str) -> dict:
         "review_failed_leaked_ids": review_failed_ids,
         "review_field_missing_count": len(review_missing_ids),
         "review_field_missing_ids": review_missing_ids,
+        "roundtrip_failed_count": len(roundtrip_failed_ids),
+        "roundtrip_failed_ids": roundtrip_failed_ids,
+        "evidence_paragraph_filled_count": para_filled,
+        "evidence_paragraph_filled_rate": round(para_filled / total, 4) if total else 0.0,
+        "evidence_paragraph_max_words": max(para_word_counts) if para_word_counts else 0,
+        "evidence_paragraph_over_limit_ids": para_over_limit_ids,
     }
 
 
@@ -348,9 +378,19 @@ def _print_summary(slug: str, report: dict) -> None:
     kd = pm["key_details_verification"]
     mf = pm["missing_or_empty_fields"]
 
+    gs = pm.get("grounding_summary") or {}
+    uniq_ch = pm.get("unique_chapter_count")
+    chunk_words_desc = (
+        f"min={cw['min_words']}, avg={cw['avg_words']}, max={cw['max_words']}"
+        if len(cw["per_chunk"]) > 12
+        else f"words: {cw['per_chunk']}, avg={cw['avg_words']}"
+    )
+
     print(f"=== Pipeline Baseline Report: {slug} ({pm['title']}) ===")
     print("\n[Profile / Summary Metrics]")
-    print(f"  Chunks:                     {pm['chunk_count']} (words: {cw['per_chunk']}, total={cw['total_words']}, avg={cw['avg_words']})")
+    ch_extra = f" | unique_chapters={uniq_ch}" if uniq_ch is not None else ""
+    merge_extra = f" | merge_calls={gs.get('merge_calls')}" if gs.get("merge_calls") is not None else ""
+    print(f"  Chunks:                     {pm['chunk_count']} ({chunk_words_desc}, total={cw['total_words']}){ch_extra}{merge_extra}")
     print(f"  chapter_analyses est tok:   {ctx['chapter_analyses_est_tokens']} / {ctx['num_ctx']} ({ctx['ctx_ratio']*100:.1f}%) | with prompt: {ctx['global_prompt_est_tokens']} ({ctx['global_prompt_ctx_ratio']*100:.1f}%)")
     print(f"  Global chars verified:      exact={gch['exact_verified']}/{gch['total']} ({gch['exact_rate']*100:.1f}%) | part={gch['part_verified']}/{gch['total']} ({gch['part_rate']*100:.1f}%)")
     print(f"  Chapter chars verified:     exact={cch['exact_verified']}/{cch['total']} ({cch['exact_rate']*100:.1f}%) | part={cch['part_verified']}/{cch['total']} ({cch['part_rate']*100:.1f}%)")
@@ -360,11 +400,12 @@ def _print_summary(slug: str, report: dict) -> None:
     print("\n[Question Set Metrics]")
     print(f"  Total questions:            {qm['total_questions']} | levels={qm['level_distribution']} | quota_diff={qm['quota_diff']}")
     print(f"  evidence_verified (flag):   {qm['evidence_verified_flag_count']}/{qm['total_questions']} ({qm['evidence_verified_flag_rate']*100:.1f}%) | reverified={qm['evidence_reverified_count']}/{qm['total_questions']} ({qm['evidence_reverified_rate']*100:.1f}%)")
+    print(f"  evidence_paragraph filled:  {qm['evidence_paragraph_filled_count']}/{qm['total_questions']} ({qm['evidence_paragraph_filled_rate']*100:.1f}%) | max_words={qm['evidence_paragraph_max_words']} (over_limit={qm['evidence_paragraph_over_limit_ids']})")
     print(f"  Short evidence (<{qm['short_evidence_threshold']} words):  {qm['short_evidence_count']} {qm['short_evidence_ids']}")
     print(f"  Duplicate evidence pairs:   {qm['duplicate_evidence_count']} {[(p['id1'], p['id2'], p['reason']) for p in qm['duplicate_evidence_pairs']]}")
     print(f"  Yes/No questions:           {qm['yes_no_question_count']} {qm['yes_no_question_ids']}")
     print(f"  Ref answer >{qm['max_reference_answer_words']} words:       {qm['long_reference_answer_count']} {qm['long_reference_answer_ids']} | excl. optional: {qm['long_reference_answer_without_optional_count']} {qm['long_reference_answer_without_optional_ids']}")
-    print(f"  review_ok=False leaked:     {qm['review_failed_leaked_count']} {qm['review_failed_leaked_ids']} | missing field: {qm['review_field_missing_count']}")
+    print(f"  review_ok=False leaked:     {qm['review_failed_leaked_count']} {qm['review_failed_leaked_ids']} | missing field: {qm['review_field_missing_count']} | roundtrip_ok=False: {qm['roundtrip_failed_count']} {qm['roundtrip_failed_ids']}")
 
 
 def main() -> None:
