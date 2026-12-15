@@ -1,6 +1,6 @@
 import random
 
-from llm import chat, render
+from llm import LLMConnectionError, chat, render
 
 # Tepki cümlesi zeka gerektirmiyor: kod seçer (hızlı, çeşitli, güvenli).
 REACTIONS = {
@@ -28,17 +28,22 @@ def _system() -> str:
 
 
 def ask_question(q: dict, prev_score: int | None = None) -> str:
-    return f"{random.choice(REACTIONS[prev_score])}\n\n{q['text']}"
+    pool = REACTIONS.get(prev_score, REACTIONS[0])
+    return f"{random.choice(pool)}\n\n{q['text']}"
 
 
 def ask_followup(q: dict, child_answer: str) -> str:
-    msg = chat(render("interviewer_followup", question=q["text"],
-                      child_answer=child_answer),
-               system=_system(), temperature=0.5).strip().split("\n")[0]
+    fallback_pool = FALLBACK_FOLLOWUPS.get(q.get("level", "recall"), FALLBACK_FOLLOWUPS["recall"])
+    try:
+        msg = chat(render("interviewer_followup", question=q["text"],
+                          child_answer=child_answer),
+                   system=_system(), temperature=0.5).strip().split("\n")[0]
+    except LLMConnectionError:
+        return random.choice(fallback_pool)
     words = msg.split()
     first = words[0].lower().strip("\"'¿") if words else ""
     # Güvenlik kontrolü: soru değilse, evet/hayır sorusuysa veya uzunsa yedeğe geç
     if ("?" not in msg or first in YES_NO_STARTS or len(words) > 25
             or "the child" in msg.lower()):
-        return random.choice(FALLBACK_FOLLOWUPS[q["level"]])
+        return random.choice(fallback_pool)
     return msg

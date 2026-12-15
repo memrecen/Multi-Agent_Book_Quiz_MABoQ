@@ -1,0 +1,29 @@
+question_id,answer_type,child_answer,human_score,note
+1,correct,she felt very curious and ran after the white rabbit,2,
+3,correct,she hid behind a big thistle and ran around it,2,
+4,correct,the cook threw pots plates and everything she could reach at the duchess and the baby,2,
+5,correct,she was curious about how strange it would be to live like that,2,
+6,correct,she decided to go back and see how the game was going,2,
+7,correct,a teacup and a piece of bread and butter,2,
+1,broken_english,she very curious follow rabbit,2,
+4,broken_english,cook throw pans plates to duchess and baby,2,
+6,broken_english,alice go back watch game,2,
+7,broken_english,he hold tea cup and bred buter,2,
+3,partial,she ran around a plant so the dog wouldnt step on her,1,missing specific thistle name
+4,partial,the cook started throwing things in the kitchen,1,missing target duchess and baby
+5,partial,because it sounded strange,1,partial curiosity/extraordinary lifestyle
+7,partial,a teacup,1,only one of two items
+7,partial,i dont know maybe he had a teacup,1,dont-know prefix with partial guess; must go to LLM
+1,wrong,she felt angry and went home to sleep,0,contradicts evidence
+2,wrong,her hat and gloves,0,
+6,wrong,she ran away from the garden and hid in a tree,0,contradicts decision to go back
+7,wrong,a silver trumpet and a scroll,0,confuses Hatter with White Rabbit
+2,irrelevant,i like playing soccer with my friends,0,
+5,irrelevant,wells have cold water in my village,0,
+8,irrelevant,my sister has a pink bicycle,0,
+3,dont_know,i dont know,0,
+6,dont_know,no idea,0,
+8,dont_know,i forgot,0,
+1,guess_without_reading,she was scared of the giant rabbit,0,plausible guess without reading
+4,guess_without_reading,she served warm soup to everyone at the table,0,plausible kitchen guess
+7,guess_without_reading,a tall magic hat and a pocket watch,0,plausible Hatter guess without reading

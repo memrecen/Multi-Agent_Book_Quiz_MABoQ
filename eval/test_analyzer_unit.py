@@ -80,6 +80,59 @@ class TestSmartChunking(unittest.TestCase):
         self.assertTrue(all(c["chapter_title"] == "" for c in pr_chunks))
         self.assertEqual(len(analyzer.split_chapters(pr_text, max_words=550)), len(pr_chunks))
 
+    def test_real_alice_contents_frontmatter_and_tail_cleanup(self):
+        """FAZ 4.5: Ham Alice metninde Contents 1..12 kaydırmamalı, kapak ve 7w kuyruk temizlenmeli."""
+        alice_text = (ROOT / "data" / "books" / "alice_wonderland.txt").read_text(encoding="utf-8")
+        chunks = analyzer.split_book_chunks(alice_text, max_words=config.CHUNK_MAX_WORDS)
+        uniq_chapters = sorted({c["chapter_num"] for c in chunks})
+        self.assertEqual(uniq_chapters, list(range(1, 13)))
+        self.assertEqual(len(chunks), 53)
+        self.assertFalse(any(c["chapter_num"] == 0 for c in chunks))
+        self.assertTrue(all(len(c["text"].split()) >= config.ANALYZER_MIN_TAIL_CHUNK_WORDS for c in chunks))
+        self.assertFalse(any("MILLENNIUM FULCRUM" in c["text"] for c in chunks))
+
+    def test_frontmatter_threshold_preserves_real_prologue(self):
+        """FAZ 4.5: >= 80 kelimelik gerçek ön-metin korunmalı, < 80 kelimelik kapak elenmeli."""
+        prologue = " ".join(["story"] * 90)
+        text_with_prologue = f"{prologue}\n\nCHAPTER 1\n\nChapter one body text."
+        chunks_kept = analyzer.split_book_chunks(text_with_prologue, max_words=550)
+        self.assertEqual([c["chapter_num"] for c in chunks_kept], [0, 1])
+
+        short_cover = "Title Page\nBy Author\nContents\nCHAPTER 1\nCHAPTER 2\n\nCHAPTER 1\n\nBody one.\n\nCHAPTER 2\n\nBody two."
+        chunks_drop = analyzer.split_book_chunks(short_cover, max_words=550)
+        self.assertEqual([c["chapter_num"] for c in chunks_drop], [1, 2])
+        self.assertFalse(any("Title Page" in c["text"] for c in chunks_drop))
+
+    def test_reduce_analyses_single_item_passthrough(self):
+        """FAZ 4.5: _reduce_analyses içinde 1 öğelik grup LLM'e gönderilmeden üst katmana taşınmalı."""
+        # Her öğe ~530 token -> 5 öğe (~2650 <= 3072) tek grup, 6. öğe tek başına [5, 1] bölünür
+        big_items = [
+            {"summary": f"Section {i} " + ("detail " * 260), "events": [f"e{i}"]}
+            for i in range(1, 7)
+        ]
+        merge_sizes = []
+
+        def fake_merge(prompt, schema=None, temperature=None, **kwargs):
+            # prompt içindeki JSON dizi uzunluğunu kontrol et
+            start = prompt.index("SECTION ANALYSES:\n") + len("SECTION ANALYSES:\n")
+            arr = json.loads(prompt[start:])
+            merge_sizes.append(len(arr))
+            return SectionSummary(
+                summary="Merged summary.",
+                characters=[],
+                key_events=["merged"],
+                key_details=["detail"],
+                themes_or_lessons=[],
+            ).model_dump()
+
+        with patch.object(analyzer, "chat_json", side_effect=fake_merge):
+            reduced, calls = analyzer._reduce_analyses(big_items)
+
+        self.assertEqual(calls, 1)
+        self.assertEqual(merge_sizes, [5])
+        self.assertEqual(len(reduced), 2)
+        self.assertEqual(reduced[1], big_items[5])
+
 
 class TestRollingContextGroundingMapReduceCheckpoint(unittest.TestCase):
     def test_short_book_rolling_context_grounding_and_eval_compat(self):

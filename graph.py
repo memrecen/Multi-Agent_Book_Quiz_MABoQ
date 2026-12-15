@@ -50,6 +50,7 @@ def evaluate_node(state: State) -> dict:
 def route(state: State) -> str:
     ev = state["last_eval"]
     if (ev["score"] < 2 and not ev["child_said_dont_know"]
+            and not ev.get("eval_failed", False)
             and state["followups_used"] < config.MAX_FOLLOWUPS):
         return "followup"
     if state["idx"] + 1 < len(state["questions"]):

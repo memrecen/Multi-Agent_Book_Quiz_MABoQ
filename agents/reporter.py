@@ -1,7 +1,7 @@
 import json
 
 import config
-from llm import chat, render
+from llm import LLMConnectionError, chat, render
 from scoring import summarize
 
 
@@ -9,6 +9,34 @@ def _clean(answer: str) -> str:
     """İç etiketleri kaldır, çocuğun sözlerini olduğu gibi bırak."""
     return (answer.replace("First answer: ", "")
                   .replace("\nAfter a hint, the child added: ", " / "))
+
+
+def _fallback_report(summary: dict, history: list[dict]) -> str:
+    """Lokal LLM ulaşılamadığında kodla hesaplanan özetten okunaklı yedek rapor üret."""
+    lines = [
+        "Reading Session Summary (Offline Fallback)",
+        "",
+        "Note: The local language model could not be reached, so this report shows "
+        "the code-computed summary directly.",
+        "",
+        f"Overall: {summary['overall_label']} (average {summary['overall_average']}/2.00)",
+        f"Reading signal: {summary['read_signal']}",
+        "",
+        "Breakdown by skill:",
+    ]
+    for lv, info in summary.get("levels", {}).items():
+        lines.append(
+            f"- {lv}: {info['label']} (average {info['average']}/2.00, "
+            f"n={info['n_questions']})"
+        )
+    failed_count = sum(1 for h in history if h.get("evaluation", {}).get("eval_failed"))
+    if failed_count:
+        lines.append("")
+        lines.append(
+            f"Warning: {failed_count} of {len(history)} answer(s) could not be "
+            "automatically scored due to a model error."
+        )
+    return "\n".join(lines)
 
 
 def generate_report(history: list[dict]) -> str:
@@ -19,4 +47,7 @@ def generate_report(history: list[dict]) -> str:
     prompt = render("reporter", language=config.OUTPUT_LANGUAGE,
                     summary=json.dumps(summary, indent=2),
                     transcript=json.dumps(compact, indent=2, ensure_ascii=False))
-    return chat(prompt, temperature=0.4)
+    try:
+        return chat(prompt, temperature=0.4)
+    except LLMConnectionError:
+        return _fallback_report(summary, history)

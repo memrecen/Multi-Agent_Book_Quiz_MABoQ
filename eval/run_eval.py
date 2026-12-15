@@ -42,16 +42,26 @@ def enrich_questions_with_paragraphs(
     return enriched
 
 
+DEFAULT_TEST_SET = "eval/test_set.csv"
+DEFAULT_BASELINE = "eval/results/qwen3_8b_v1.csv"
+
+
 def build_output_path(
     model: str,
     votes: int,
     mode: str,
     use_paragraph: bool,
     tag: str = "",
+    test_set_stem: str = "",
 ) -> Path:
     """Baseline dosyasını ezmeden etiketli çıktı CSV yolu üret."""
     safe_model = model.replace(":", "_")
-    suffix = tag.strip() or f"{mode}_{'para' if use_paragraph else 'sent'}"
+    if tag.strip():
+        suffix = tag.strip()
+    else:
+        base = f"{mode}_{'para' if use_paragraph else 'sent'}"
+        stem = test_set_stem.strip()
+        suffix = f"{base}_{stem}" if (stem and stem != "test_set") else base
     return ROOT / "eval" / "results" / f"{safe_model}_v{votes}_{suffix}.csv"
 
 
@@ -70,13 +80,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Kanıt cümlesi yerine paragraf/komşu pencere bağlamını kullan (--no-use-paragraph ile kapatılır).",
     )
     parser.add_argument(
+        "--test-set",
+        default=DEFAULT_TEST_SET,
+        help="Değerlendirilecek test seti CSV yolu (varsayılan: eval/test_set.csv).",
+    )
+    parser.add_argument(
         "--tag",
         default="",
-        help="Çıktı CSV için özel etiket (boşsa otomatik <mode>_<para|sent>).",
+        help="Çıktı CSV için özel etiket (boşsa otomatik <mode>_<para|sent>[_<test_set>]).",
     )
     parser.add_argument(
         "--baseline",
-        default="eval/results/qwen3_8b_v1.csv",
+        default=DEFAULT_BASELINE,
         help="Metrik farkı (delta) kıyaslaması için baseline CSV yolu.",
     )
     return parser
@@ -97,7 +112,11 @@ def main() -> None:
         filled = sum(1 for q in questions.values() if q.get("evidence_paragraph"))
         print(f"Paragraph context enriched: {filled}/{len(questions)} questions ({profile_path.name})")
 
-    df = pd.read_csv(ROOT / "eval" / "test_set.csv")
+    test_set_path = Path(args.test_set)
+    if not test_set_path.is_absolute():
+        test_set_path = ROOT / test_set_path
+
+    df = pd.read_csv(test_set_path)
     df["level"] = df["question_id"].map(lambda i: questions[int(i)]["level"])
 
     preds, reasons = [], []
@@ -122,10 +141,12 @@ def main() -> None:
     print(f"Cohen's kappa:      {kappa:.2f}")
     print(f"Weighted kappa:     {w_kappa:.2f}")
 
+    is_default_test_set = test_set_path.resolve() == (ROOT / DEFAULT_TEST_SET).resolve()
+    explicit_baseline = args.baseline != DEFAULT_BASELINE
     baseline_path = Path(args.baseline)
     if not baseline_path.is_absolute():
         baseline_path = ROOT / baseline_path
-    if baseline_path.exists():
+    if (is_default_test_set or explicit_baseline) and baseline_path.exists():
         bdf = pd.read_csv(baseline_path)
         by, bp = bdf["human_score"], bdf["model_score"]
         b_acc = accuracy_score(by, bp)
@@ -135,6 +156,11 @@ def main() -> None:
             f"Delta vs baseline ({baseline_path.name}): "
             f"Acc {acc - b_acc:+.2f} | Kappa {kappa - b_kappa:+.2f} | "
             f"Weighted Kappa {w_kappa - b_wkappa:+.2f}"
+        )
+    elif not is_default_test_set:
+        print(
+            f"Delta vs baseline skipped (custom test set: {test_set_path.name}; "
+            "pass --baseline explicitly to compare)."
         )
 
     print("Confusion matrix (rows=human, cols=model):")
@@ -153,7 +179,12 @@ def main() -> None:
         )
 
     out_path = build_output_path(
-        args.model, args.votes, args.mode, args.use_paragraph, tag=args.tag
+        args.model,
+        args.votes,
+        args.mode,
+        args.use_paragraph,
+        tag=args.tag,
+        test_set_stem=test_set_path.stem,
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(out_path, index=False)

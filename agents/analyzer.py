@@ -65,23 +65,19 @@ def _detect_chapters(text: str) -> list[dict]:
     def _is_heading(line: str) -> bool:
         return _is_explicit_heading(line) or (allow_roman and _is_standalone_roman(line))
 
-    sections: list[dict] = []
+    raw_sections: list[tuple[str, str]] = []
     cur_title = ""
     cur_lines: list[str] = []
     seen_heading = False
-    chapter_num = 0
 
     for line in lines:
         if _is_heading(line):
             body = "\n".join(cur_lines).strip()
+            # Yalnızca gövdesi olan blokları sakla; arka arkaya gelen gövdesiz başlıklar
+            # (ör. İçindekiler / Contents tablosu) bölüm sayacını artırmaz.
             if body:
-                sections.append({
-                    "chapter_num": chapter_num,
-                    "chapter_title": cur_title,
-                    "body": body,
-                })
+                raw_sections.append((cur_title, body))
             seen_heading = True
-            chapter_num += 1
             cur_title = line.strip()
             cur_lines = []
         else:
@@ -89,19 +85,33 @@ def _detect_chapters(text: str) -> list[dict]:
 
     tail = "\n".join(cur_lines).strip()
     if seen_heading:
-        if tail or cur_title:
-            sections.append({
-                "chapter_num": chapter_num,
-                "chapter_title": cur_title,
-                "body": tail,
-            })
+        if tail:
+            raw_sections.append((cur_title, tail))
     else:
         full_body = text.strip()
         if full_body:
+            raw_sections.append(("", full_body))
+
+    sections: list[dict] = []
+    if not seen_heading:
+        for title, body in raw_sections:
             sections.append({
                 "chapter_num": 1,
-                "chapter_title": "",
-                "body": full_body,
+                "chapter_title": title,
+                "body": body,
+            })
+    else:
+        chapter_num = 0
+        for title, body in raw_sections:
+            if title:
+                chapter_num += 1
+                sec_num = chapter_num
+            else:
+                sec_num = 0
+            sections.append({
+                "chapter_num": sec_num,
+                "chapter_title": title,
+                "body": body,
             })
 
     return sections
@@ -132,6 +142,13 @@ def split_book_chunks(text: str, max_words: int = config.CHUNK_MAX_WORDS) -> lis
     chunk_id = 0
 
     for sec in sections:
+        # İlk bölümden önceki çok kısa kapak/baskı/içindekiler ön-metnini analiz dışı bırak
+        if (
+            sec["chapter_num"] == 0
+            and len(sec["body"].split()) < config.ANALYZER_MIN_FRONTMATTER_WORDS
+        ):
+            continue
+
         title = sec["chapter_title"]
         raw_paras = [p.strip() for p in re.split(r"\n\s*\n", sec["body"]) if p.strip()]
         paras: list[str] = []
@@ -161,6 +178,14 @@ def split_book_chunks(text: str, max_words: int = config.CHUNK_MAX_WORDS) -> lis
             n += w
         if cur:
             sec_chunks.append("\n\n".join(cur))
+
+        # Bölüm sonundaki çok kısa kuyruk parçalarını (ör. yıldız ayırıcı, THE END) bir önceki parçaya ekle
+        while (
+            len(sec_chunks) >= 2
+            and len(sec_chunks[-1].split()) < config.ANALYZER_MIN_TAIL_CHUNK_WORDS
+        ):
+            tail_piece = sec_chunks.pop()
+            sec_chunks[-1] = f"{sec_chunks[-1]}\n\n{tail_piece}"
 
         for part_idx, body_chunk in enumerate(sec_chunks, 1):
             chunk_id += 1
@@ -438,6 +463,11 @@ def _reduce_analyses(
         next_level: list[dict] = []
         for g_idx, group in enumerate(groups, 1):
             key = f"L{level}_G{g_idx}"
+            if len(group) == 1:
+                # Tek öğeli grubu LLM'e tekrar göndermeden doğrudan üst katmana taşı
+                print(f"Pass-through section {key} (1 item)")
+                next_level.append(group[0])
+                continue
             cached = (
                 checkpoint_state["merge_levels"].get(key)
                 if checkpoint_state is not None

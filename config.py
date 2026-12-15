@@ -6,12 +6,17 @@ EVAL_VOTES = 1            # 3 yaparsan değerlendirici 3 kez çalışır, medyan
 OUTPUT_LANGUAGE = "English"  # rapor dili ("Turkish" yapabilirsin)
 CANDIDATES_PER_CHUNK = 5   # her bölümden kaç aday soru üretilsin
 
-# Uzun kitap Analyzer ayarları (FAZ 1)
+# Uzun kitap Analyzer ayarları (FAZ 1 + FAZ 4.5)
 CHUNK_MAX_WORDS = 550              # alt parça başına hedef kelime sınırı (~500-600)
 ANALYZER_MERGE_GROUP_SIZE = 5      # Map-Reduce ara birleştirme grup boyutu
 ANALYZER_MAX_INPUT_TOKENS = 3072   # NUM_CTX=6144 için %50 güvenli girdi token bütçesi
 ROLLING_CONTEXT_MAX_CHARS = 900    # önceki parça bağlamı karakter tavanı
 KEY_DETAIL_MIN_COVERAGE = 0.70     # key_details kelime kapsama eşiği (eval_pipeline ile aynı)
+ANALYZER_MIN_FRONTMATTER_WORDS = 80   # ch 0 ön-metin alt sınırı (kapak/baskı/içindekiler filtresi)
+ANALYZER_MIN_TAIL_CHUNK_WORDS = 50    # bölüm sonu minik kuyruk parça birleştirme eşiği
+
+# LLM dayanıklılık ayarları (FAZ 4.5)
+LLM_JSON_RETRY_TEMPERATURE = 0.25  # chat_json retry turlarında temperature=0.0 takılmasını kırma tabanı
 
 # Planner ön filtre, tekilleştirme, round-trip ve uzun kitap bütçe ayarları (FAZ 2)
 PLANNER_TARGET_CANDIDATES = 28     # orta/uzun kitaplarda hedef toplam aday havuzu (~24-32)
