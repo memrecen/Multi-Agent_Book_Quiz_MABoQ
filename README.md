@@ -90,9 +90,10 @@ pip install -r requirements.txt
 
 ### 1. Prepare a Book (Profile & Questions)
 
-Run the full offline pipeline (analyze + plan):
+Run the full offline pipeline (analyze + plan). `--slug` and `--title` are optional and derived from the book filename if omitted:
 
 ```bash
+python prepare_book.py data/books/wizard_of_oz.txt
 python prepare_book.py data/books/peter_rabbit.txt --title "The Tale of Peter Rabbit" --slug peter_rabbit_v2
 ```
 

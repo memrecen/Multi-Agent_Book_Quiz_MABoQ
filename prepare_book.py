@@ -1,6 +1,8 @@
 import argparse
 import json
+import re
 import sys
+import unicodedata
 from pathlib import Path
 
 from agents.analyzer import analyze_book
@@ -8,11 +10,38 @@ from agents.planner import plan_questions
 from llm import LLMConnectionError
 
 
+def derive_slug(book_path: str) -> str:
+    """Kitap dosya adından güvenli, ASCII küçük harfli slug türet."""
+    stem = Path(book_path).stem
+    # Türkçe noktasız 'ı' ve noktalı 'İ' karakterlerini NFKD öncesi dönüştür
+    normalized = stem.replace("ı", "i").replace("İ", "i").lower()
+    ascii_text = unicodedata.normalize("NFKD", normalized).encode("ascii", "ignore").decode("ascii")
+    slug = re.sub(r"[^a-z0-9]+", "_", ascii_text).strip("_")
+    if not slug:
+        raise ValueError(
+            f"Could not derive a valid --slug from '{book_path}'. Please specify --slug explicitly."
+        )
+    return slug
+
+
+def derive_title(book_path: str) -> str:
+    """Kitap dosya adından okunaklı (title-case) başlık türet."""
+    stem = Path(book_path).stem
+    cleaned = " ".join(re.sub(r"[_-]+", " ", stem).split())
+    return cleaned.title() if cleaned else stem
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Kitabı analiz et ve soru setini hazırla")
     parser.add_argument("book_path", nargs="?")
-    parser.add_argument("--title")
-    parser.add_argument("--slug", required=True)
+    parser.add_argument(
+        "--title",
+        help="Kitap başlığı (verilmezse dosya adından türetilir)",
+    )
+    parser.add_argument(
+        "--slug",
+        help="Çıktı dosyaları için kısa ad (normal modda verilmezse dosya adından türetilir; --plan-only için zorunlu)",
+    )
     parser.add_argument(
         "--overwrite",
         action="store_true",
@@ -44,8 +73,27 @@ def main() -> None:
         print("ERROR: --analyze-only and --plan-only cannot be used together.", file=sys.stderr)
         sys.exit(1)
 
-    if not args.plan_only and (not args.book_path or not args.title):
-        parser.error("book_path and --title are required unless --plan-only is set.")
+    if args.plan_only:
+        if not args.slug or not args.slug.strip():
+            parser.error("--slug is required when --plan-only is set.")
+    else:
+        if not args.book_path:
+            parser.error("book_path is required unless --plan-only is set.")
+
+        derived_notes: list[str] = []
+        if not args.slug or not args.slug.strip():
+            try:
+                args.slug = derive_slug(args.book_path)
+            except ValueError as err:
+                parser.error(str(err))
+            derived_notes.append(f"slug='{args.slug}'")
+
+        if not args.title or not args.title.strip():
+            args.title = derive_title(args.book_path)
+            derived_notes.append(f"title='{args.title}'")
+
+        if derived_notes:
+            print(f"Derived: {', '.join(derived_notes)}")
 
     profile_path = Path(f"data/profiles/{args.slug}.json")
     questions_path = Path(f"data/questions/{args.slug}.json")
@@ -139,5 +187,6 @@ def main() -> None:
 if __name__ == "__main__":
     main()
 
-# Çalıştırma: python prepare_book.py data/books/peter_rabbit.txt
+# Çalıştırma (kısa): python prepare_book.py data/books/wizard_of_oz.txt
+# Çalıştırma (tam):  python prepare_book.py data/books/peter_rabbit.txt
 # --title "The Tale of Peter Rabbit" --slug peter_rabbit_faz1
