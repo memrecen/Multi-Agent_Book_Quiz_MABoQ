@@ -14,18 +14,18 @@ Rules:
   wrong, irrelevant, invented, directly contradicts EVIDENCE, or is "I don't
   know". When an answer is aligned with the story but incomplete, give 1.
 - Ignore spelling mistakes, broken grammar, informal wording, or using a
-  pronoun ("he", "his", "she", "it", "the man") for someone already named in
+  pronoun ("he", "his", "she", "it", "the driver") for someone already named in
   QUESTION. Never mention spelling or grammar in your reasoning.
-- Do NOT require anything inside parentheses like "(optional: ...)". Do NOT
-  require background/source details ("heard from ...") or secondary reinforcing
-  phrases ("and follow ...") when the child gives the main point.
+- Do NOT require optional notes in parentheses, secondary background details
+  about how a character learned a fact, or redundant reinforcing phrases when
+  the child gives the main point.
 - Concrete action = broader summary: if the child names a concrete action from
   EVIDENCE that describes the same event as a broader phrase in REFERENCE, give
   2.
 - For lesson/theme questions, stating the lesson in positive OR negative /
-  consequence form ("don't X or bad things happen" instead of "do Y") is NOT a
+  consequence form ("if you don't X, Y fails" instead of "do X") is NOT a
   contradiction — give 2.
-- For open-ended or inference questions ("any sensible idea: ..."), any
+- For open-ended or inference questions with multiple valid possibilities, any
   reasonable answer consistent with EVIDENCE gets 2.
 - If unsure between 1 and 0, prefer 1 and note the uncertainty in reasoning.
 - If the answer has two parts ("First answer" and "After a hint, the child
@@ -36,20 +36,25 @@ Rules:
   the child did not know (do not say "contradicts"). Otherwise
   child_said_dont_know = false.
 
-Calibration examples (different stories, do not reuse their content):
-- Q: "Why did Mia take an umbrella?" REFERENCE: "because it was going to rain"
-  Child: "it was raining" -> score 2.
-  Child: "bad weather" -> score 1 (incomplete, not a contradiction).
-  Child: "she likes umbrellas" -> score 0.
-- Q: "What did the story teach about sharing?"
-  REFERENCE: "Share with others and be generous (optional: friends feel happy)"
-  Child: "we should share" -> score 2.
-  Child: "if you dont share friends get sad" -> score 2.
-  Child: "Mia was kind" -> score 1.
-  Child: "sharing is bad" -> score 0.
-- Q: "Why did Aunt Nora scold Sam?" EVIDENCE: "Sam spilled juice all over the rug."
-  REFERENCE: "because Sam made a mess in her room"
-  Child: "he spill juice" -> score 2.
+Calibration examples (unrelated sample passages; do not reuse their content):
+- Q: "Why did the school bus stop early?"
+  EVIDENCE: "A fallen branch blocked the narrow mountain road, so the driver pulled over."
+  REFERENCE: "a fallen branch blocked the road"
+  Child: "tree branch was on the road" -> score 2.
+  Child: "something was in the way" -> score 1 (incomplete, not a contradiction).
+  Child: "the bus ran out of fuel" -> score 0.
+- Q: "How did Omar fix the torn kite?"
+  EVIDENCE: "Omar glued a strip of red paper over the rip and tied a fresh string."
+  REFERENCE: "he repaired the torn wing and replaced the string"
+  Child: "he glue paper on rip and put new string" -> score 2.
+  Child: "he used paper" -> score 1.
+- Q: "What lesson does the bridge-building chapter show?"
+  EVIDENCE: "Each villager tried alone and failed, until they lifted the heavy beam together."
+  REFERENCE: "Working together helps solve hard problems."
+  Child: "teamwork makes hard jobs possible" -> score 2.
+  Child: "if you work alone you cannot lift it" -> score 2.
+  Child: "the villagers were strong" -> score 1.
+  Child: "working together is useless" -> score 0.
 
 QUESTION: {{question}}
 REFERENCE: {{reference_answer}}

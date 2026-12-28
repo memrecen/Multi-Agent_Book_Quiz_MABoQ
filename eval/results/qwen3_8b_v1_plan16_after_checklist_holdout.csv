@@ -1,0 +1,29 @@
+question_id,answer_type,child_answer,human_score,note,level,model_score,model_reasoning
+1,correct,she felt very curious and ran after the white rabbit,2,,theme_emotion,2,"The child correctly identifies that Alice felt curious, which is the core emotion expressed in the reference answer."
+3,correct,she hid behind a big thistle and ran around it,2,,recall,2,"The child correctly identifies that Alice hid behind a thistle to avoid being run over by the puppy, matching the reference's core action."
+4,correct,the cook threw pots plates and everything she could reach at the duchess and the baby,2,,comprehension,2,The child's answer accurately captures the core action described in the reference and evidence.
+5,correct,she was curious about how strange it would be to live like that,2,,inference,2,"The child's answer captures the core reason from the reference, which is curiosity about the sisters' lifestyle, even though it uses different wording."
+6,correct,she decided to go back and see how the game was going,2,,comprehension,2,"The child's answer directly matches the reference answer, which states Alice decided to go back and see how the game was going on."
+7,correct,a teacup and a piece of bread and butter,2,,recall,2,"The child correctly identified the items the Hatter held as a teacup and bread-and-butter, matching the reference answer."
+1,broken_english,she very curious follow rabbit,2,,theme_emotion,1,The child mentions curiosity but misses the 'excited to follow' part from the reference.
+4,broken_english,cook throw pans plates to duchess and baby,2,,comprehension,2,The child's answer captures the core action described in the reference: the cook throwing objects at the Duchess and baby.
+6,broken_english,alice go back watch game,2,,comprehension,2,"The child's answer captures the core action of Alice deciding to go back and see the game, which matches the reference answer."
+7,broken_english,he hold tea cup and bred buter,2,,recall,2,"The child correctly identifies the two items the Hatter held, using equivalent terms ('tea cup' for 'teacup' and 'bred buter' for 'bread-and-butter')."
+3,partial,she ran around a plant so the dog wouldnt step on her,1,missing specific thistle name,recall,1,"The child correctly identifies Alice used something to avoid being run over, but 'plant' is too general and 'dog' is incorrect (should be 'puppy'). The core action of using a thistle is present but not fully accurate."
+4,partial,the cook started throwing things in the kitchen,1,missing target duchess and baby,comprehension,1,"The child's answer mentions the cook throwing things but not specifically at the Duchess and baby, which is a key detail in the reference."
+5,partial,because it sounded strange,1,partial curiosity/extraordinary lifestyle,inference,1,The child's answer 'because it sounded strange' is related to curiosity but lacks the specific reference to the sisters' unusual lifestyle mentioned in the reference and evidence.
+7,partial,a teacup,1,only one of two items,recall,2,"The child correctly identified the Hatter held a teacup, which is one of the two items mentioned in the reference answer."
+7,partial,i dont know maybe he had a teacup,1,dont-know prefix with partial guess; must go to LLM,recall,1,"The child mentions a teacup, which is correct, but does not mention the bread-and-butter, which is also part of the reference answer."
+1,wrong,she felt angry and went home to sleep,0,contradicts evidence,theme_emotion,0,"The child's answer states Alice felt angry and went home to sleep, which directly contradicts the evidence that Alice felt curious and excited."
+2,wrong,her hat and gloves,0,,recall,0,"The child's answer refers to Alice's hat and gloves, which is not mentioned in the evidence or reference."
+6,wrong,she ran away from the garden and hid in a tree,0,contradicts decision to go back,comprehension,0,"The child's answer describes Alice running away and hiding, which contradicts the reference answer that states Alice decided to go back and see how the game was going on."
+7,wrong,a silver trumpet and a scroll,0,confuses Hatter with White Rabbit,recall,0,"Child's answer mentions a silver trumpet and a scroll, which are not in the evidence."
+2,irrelevant,i like playing soccer with my friends,0,,recall,0,The child's answer is unrelated to the question about Alice's feet.
+5,irrelevant,wells have cold water in my village,0,,inference,0,"The child's answer refers to cold water in a well, which is not mentioned in the reference or evidence. The reference focuses on curiosity about the sisters' unusual lifestyle, not physical characteristics of wells."
+8,irrelevant,my sister has a pink bicycle,0,,inference,0,"The child's answer mentions a pink bicycle, which is not related to the core idea of keeping a simple and loving heart from childhood."
+3,dont_know,i dont know,0,,recall,0,Child indicated they did not know.
+6,dont_know,no idea,0,,comprehension,0,Child indicated they did not know.
+8,dont_know,i forgot,0,,inference,0,Child indicated they did not know.
+1,guess_without_reading,she was scared of the giant rabbit,0,plausible guess without reading,theme_emotion,0,"The child's answer mentions fear, which is not mentioned in the reference or evidence. The reference states Alice felt curious and excited."
+4,guess_without_reading,she served warm soup to everyone at the table,0,plausible kitchen guess,comprehension,0,Child's answer describes a different action (serving soup) than what happened (throwing things).
+7,guess_without_reading,a tall magic hat and a pocket watch,0,plausible Hatter guess without reading,recall,0,"Child's answer mentions a magic hat and pocket watch, which are not in the evidence."

@@ -23,9 +23,12 @@
 
 | Benchmark | Mode & Context | Samples | Accuracy | Cohen's κ | Quadratic Weighted κ |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Baseline (`peter_rabbit`, `test_set.csv`) | `rubric` + sentence | 44 | 0.77 | 0.60 | 0.76 |
-| Calibrated & FAZ 4.5 (`peter_rabbit`, `test_set.csv`) | `checklist` + paragraph | 44 | **0.86** | **0.77** | **0.88** |
+| Baseline — Calibration / Dev Set (`peter_rabbit`, `test_set.csv`) | `rubric` + sentence | 44 | 0.77 | 0.60 | 0.76 |
+| Legacy prompt — Calibration / Dev Set (`peter_rabbit`, `test_set.csv`, *old prompt: contained examples resembling the test set*) | `checklist` + paragraph | 44 | 0.86 | 0.77 | 0.88 |
+| Current prompt (de-leaked) — Calibration / Dev Set (`peter_rabbit`, `test_set.csv`) | `checklist` + paragraph | 44 | **0.84** | **0.74** | **0.91** |
+| Current prompt (de-leaked) — Calibration / Dev Set (`peter_rabbit`, `test_set.csv`) | `rubric` + paragraph | 44 | 0.80 | 0.64 | 0.81 |
 | Blind Cross-Book Holdout (`alice_wonderland_faz4`, `test_set_holdout.csv`) | `checklist` + paragraph | 28 | **0.93** | **0.89** | **0.96** |
+| Blind Cross-Book Holdout (`alice_wonderland_faz4`, `test_set_holdout.csv`) | `rubric` + paragraph | 28 | 0.89 | 0.82 | 0.94 |
 
 ## Project Structure
 
@@ -45,7 +48,7 @@ MABQ/
 ├── eval/
 │   ├── eval_pipeline.py         # Offline Analyzer & Planner quality metrics CLI
 │   ├── run_eval.py              # Evaluator benchmark CLI (--mode, --test-set, --tag)
-│   ├── test_set.csv             # Calibration test set (peter_rabbit, 44 rows)
+│   ├── test_set.csv             # Calibration / Dev Set (peter_rabbit, 44 rows)
 │   ├── test_set_holdout.csv     # Blind cross-book holdout set (alice_wonderland_faz4, 28 rows)
 │   ├── test_analyzer_unit.py    # Deterministic Analyzer unit tests
 │   ├── test_planner_unit.py     # Deterministic Planner unit tests
@@ -134,7 +137,7 @@ Select a prepared book, click **Start session**, and chat with **Book Buddy**. C
 
 ### 3. Run Evaluator Benchmarks
 
-Calibration set (`eval/test_set.csv`):
+Calibration / Dev Set (`eval/test_set.csv`):
 
 ```bash
 python eval/run_eval.py --model qwen3:8b --votes 1 --slug peter_rabbit --tag regcheck

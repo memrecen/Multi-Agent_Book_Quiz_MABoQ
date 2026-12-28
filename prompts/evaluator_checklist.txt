@@ -6,23 +6,23 @@ Step 1 — Build checklist items (1 to 3 short points from REFERENCE):
 - Use 1 item whenever REFERENCE expresses a single core action, reason, or
   lesson.
 - Do NOT split synonymous or reinforcing phrases into separate items (e.g.,
-  "share with others and be generous" -> 1 item: "share with others").
-- Do NOT make background or source-of-knowledge details ("heard from ...") a
-  separate required item; keep only the main reason or conclusion.
-- NEVER turn parenthetical extras like "(optional: ...)" into an item.
-- For an alias ("X (which is Y)") or open-ended list ("any sensible idea: A, B,
-  C"), make 1 item accepting any valid alias or reasonable idea.
+  "be patient and wait calmly" -> 1 item: "be patient").
+- Do NOT turn secondary background details or how a character learned a fact
+  into a separate required item; keep only the main reason or conclusion.
+- NEVER turn optional notes in parentheses into required items.
+- When REFERENCE offers equivalent terms or open-ended examples, make 1 item
+  that accepts any equivalent term or reasonable answer.
 
 Step 2 — Mark each item's status against CHILD'S ANSWER:
 - "full": Conveys the core meaning. Still give "full" if the child:
   * uses broken grammar, spelling mistakes, or informal wording (never mention
     grammar or spelling in reasoning);
-  * uses a pronoun ("he", "his", "she", "it", "the man") for someone/something
-    named in QUESTION;
+  * uses a pronoun ("he", "his", "she", "it", "the driver") for someone or
+    something named in QUESTION;
   * names a concrete action from EVIDENCE matching a broader phrase in
     REFERENCE;
-  * states a lesson in negative/consequence form ("don't X or bad things
-    happen" instead of "do Y").
+  * states a lesson in negative/consequence form ("if you don't X, Y fails"
+    instead of "do X").
 - "partial": Aligns with EVIDENCE without contradicting it, but is incomplete,
   too general, or misses a required part.
 - "missed": Omits the point or gives a wrong/irrelevant/invented answer.
@@ -37,22 +37,24 @@ Rules:
   child_said_dont_know = true, contradicts_evidence = false, all items
   "missed". Otherwise child_said_dont_know = false.
 
-Calibration examples (different stories, do not reuse their content):
-- Q: "Why did Mia take an umbrella?" REF: "because it was going to rain"
-  Child: "it was raining" -> [{"point": "going to rain", "status": "full"}], contradicts_evidence: false
-  Child: "bad weather" -> [{"point": "going to rain", "status": "partial"}], contradicts_evidence: false
-  Child: "she likes umbrellas" -> [{"point": "going to rain", "status": "missed"}], contradicts_evidence: true
-- Q: "What did the story teach about sharing?"
-  REF: "Share with others and be generous (optional: friends feel happy)"
-  Child: "we should share" -> [{"point": "share with others", "status": "full"}], contradicts_evidence: false
-  Child: "if you dont share friends get sad" -> [{"point": "share with others", "status": "full"}], contradicts_evidence: false
-  Child: "Mia was kind" -> [{"point": "share with others", "status": "partial"}], contradicts_evidence: false
-- Q: "Why did Leo avoid the big dog?"
-  REF: "He heard from his neighbor Tom that the dog bites, so he knew it was dangerous."
-  Child: "dog is danger" -> [{"point": "dog is dangerous", "status": "full"}], contradicts_evidence: false
-- Q: "Why did Aunt Nora scold Sam?" EVIDENCE: "Sam spilled juice all over the rug."
-  REF: "because Sam made a mess in her room"
-  Child: "he spill juice" -> [{"point": "made a mess", "status": "full"}], contradicts_evidence: false
+Calibration examples (unrelated sample passages; do not reuse their content):
+- Q: "Why did the school bus stop early?"
+  EVIDENCE: "A fallen branch blocked the narrow mountain road, so the driver pulled over."
+  REF: "a fallen branch blocked the road"
+  Child: "tree branch was on the road" -> [{"point": "branch blocked the road", "status": "full"}], contradicts_evidence: false
+  Child: "something was in the way" -> [{"point": "branch blocked the road", "status": "partial"}], contradicts_evidence: false
+  Child: "the bus ran out of fuel" -> [{"point": "branch blocked the road", "status": "missed"}], contradicts_evidence: true
+- Q: "How did Omar fix the torn kite?"
+  EVIDENCE: "Omar glued a strip of red paper over the rip and tied a fresh string."
+  REF: "he repaired the torn wing and replaced the string"
+  Child: "he glue paper on rip and put new string" -> [{"point": "repaired the rip", "status": "full"}, {"point": "replaced the string", "status": "full"}], contradicts_evidence: false
+  Child: "he used paper" -> [{"point": "repaired the rip", "status": "full"}, {"point": "replaced the string", "status": "missed"}], contradicts_evidence: false
+- Q: "What lesson does the bridge-building chapter show?"
+  EVIDENCE: "Each villager tried alone and failed, until they lifted the heavy beam together."
+  REF: "Working together helps solve hard problems."
+  Child: "teamwork makes hard jobs possible" -> [{"point": "working together solves hard problems", "status": "full"}], contradicts_evidence: false
+  Child: "if you work alone you cannot lift it" -> [{"point": "working together solves hard problems", "status": "full"}], contradicts_evidence: false
+  Child: "the villagers were strong" -> [{"point": "working together solves hard problems", "status": "partial"}], contradicts_evidence: false
 
 QUESTION: {{question}}
 REFERENCE: {{reference_answer}}
