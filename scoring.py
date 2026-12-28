@@ -68,3 +68,63 @@ def summarize(history: list[dict]) -> dict:
         "scored_questions": scored_questions,
         "failed_count": failed_count,
     }
+
+
+def _ring_entry(scores: list[int]) -> dict:
+    """Tek bir kategori veya genel toplam için daire grafik puan verisini üret."""
+    n_q = len(scores)
+    if n_q == 0:
+        return {
+            "points": None,
+            "max_points": 0,
+            "n_questions": 0,
+            "score_text": "Not scored",
+            "band": "unscored",
+            "ratio": 0.0,
+            "low_confidence": False,
+        }
+    points = sum(scores)
+    max_points = 2 * n_q
+    avg = points / n_q
+    return {
+        "points": points,
+        "max_points": max_points,
+        "n_questions": n_q,
+        "score_text": f"{points}/{max_points}",
+        "band": label(avg).lower(),
+        "ratio": points / max_points if max_points > 0 else 0.0,
+        "low_confidence": n_q < 2,
+    }
+
+
+def compute_score_rings(history: list[dict]) -> dict:
+    """Rapor ekranındaki daire grafikler için koddan kesin puan/azami puan hesapla.
+
+    - eval_failed=True kayıtları ne paya ne paydaya dahil edilmez.
+    - Her puanlanan soru 0..2 puan (en fazla 2 puan) taşır.
+    - Puanlanan soru yoksa score_text='Not scored' ve band='unscored' döner.
+    """
+    by_level: dict[str, list[int]] = {lv: [] for lv in LEVELS}
+    all_scores: list[int] = []
+    failed_count = 0
+
+    for item in history or []:
+        ev = item.get("evaluation") or {}
+        if ev.get("eval_failed"):
+            failed_count += 1
+            continue
+        raw_score = ev.get("score")
+        if raw_score is None:
+            continue
+        score = max(0, min(2, int(raw_score)))
+        all_scores.append(score)
+        lv = (item.get("question") or {}).get("level")
+        if lv in by_level:
+            by_level[lv].append(score)
+
+    return {
+        "overall": _ring_entry(all_scores),
+        "levels": {lv: _ring_entry(by_level[lv]) for lv in LEVELS},
+        "scored_questions": len(all_scores),
+        "failed_count": failed_count,
+    }

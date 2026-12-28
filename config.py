@@ -77,6 +77,15 @@ ACTIVE_LLM_PRESET = ""
 LLM_EXTRA_BODY: dict = {}
 ALLOW_CLOUD_QUIZ = _env_bool("ALLOW_CLOUD_QUIZ", False)     # Canlı quiz'de bulut API kilidi (varsayılan kapalı)
 SESSIONS_DIR = _env_str("MABQ_SESSIONS_DIR", "data/sessions")
+# "Ready Books" listesinde aynı kitabın eski/deney test sürümlerini gizle (dosyalar silinmez)
+HIDDEN_READY_BOOK_SLUGS: frozenset[str] = frozenset({
+    "peter_rabbit_auto",
+    "peter_rabbit_faz2",
+    "vr_ds_flash",
+    "vr_ds_flash_2",
+    "vr_nim3",
+})
+SHOW_ALL_READY_BOOKS = _env_bool("MABQ_SHOW_ALL_READY_BOOKS", False)
 
 # İsimli LLM model kısayolları (şifresiz katalog; anahtarlar yalnızca ortam değişkenlerinden okunur)
 LLM_PRESETS: dict[str, dict] = {
