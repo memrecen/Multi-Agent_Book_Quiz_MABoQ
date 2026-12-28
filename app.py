@@ -3,6 +3,7 @@ from pathlib import Path
 
 import streamlit as st
 
+import config
 from agents.interviewer import ask_question
 from graph import build_graph
 from llm import LLMConnectionError
@@ -47,10 +48,16 @@ if "state" in st.session_state:
             try:
                 new_state = st.session_state.graph.invoke(state_copy)
             except LLMConnectionError:
-                st.error(
-                    "Could not reach the local Ollama service. "
-                    "Please make sure Ollama is running and try submitting your answer again."
-                )
+                if config.LLM_PROVIDER == "ollama":
+                    st.error(
+                        "Could not reach the local Ollama service. "
+                        "Please make sure Ollama is running and try submitting your answer again."
+                    )
+                else:
+                    st.error(
+                        "Could not reach the LLM API service. "
+                        "Please check your API settings and connection, then try submitting your answer again."
+                    )
             except Exception as err:
                 st.error(f"An unexpected error occurred while processing your answer: {err}")
             else:
@@ -58,10 +65,16 @@ if "state" in st.session_state:
                 st.session_state.state = new_state
                 st.session_state.chat.append(("assistant", new_state["bot_message"]))
                 if new_state.get("last_eval", {}).get("eval_failed"):
-                    st.session_state.last_warning = (
-                        "Automatic scoring failed for the last answer (Ollama unreachable or "
-                        "invalid model output). Continuing safely with a fallback score."
-                    )
+                    if config.LLM_PROVIDER == "ollama":
+                        st.session_state.last_warning = (
+                            "Automatic scoring failed for the last answer (Ollama unreachable or "
+                            "invalid model output). Continuing safely with a fallback score."
+                        )
+                    else:
+                        st.session_state.last_warning = (
+                            "Automatic scoring failed for the last answer (LLM API unreachable or "
+                            "invalid model output). Continuing safely with a fallback score."
+                        )
                 else:
                     st.session_state.last_warning = ""
                 st.rerun()

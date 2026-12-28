@@ -1,0 +1,6 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "mabq": "./studio_graph.py:graph"
+  }
+}

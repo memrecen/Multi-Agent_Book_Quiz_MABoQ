@@ -1,6 +1,7 @@
 import json
 import re
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from pydantic import ValidationError
 
@@ -417,26 +418,60 @@ def _parse_and_prefilter(
     return passed, total_valid
 
 
+def _run_parallel(items: list, fn, max_workers: int) -> list:
+    """Verilen öğeleri deterministik sırayı koruyarak paralel (veya max_workers<=1 ise sıralı) çalıştır.
+
+    Herhangi bir worker hata fırlatırsa bekleyen işleri iptal eder ve hatayı yutmadan yükseltir.
+    """
+    if max_workers <= 1 or len(items) <= 1:
+        return [fn(item) for item in items]
+
+    results: list = [None] * len(items)
+    executor = ThreadPoolExecutor(max_workers=min(max_workers, len(items)))
+    future_to_idx = {executor.submit(fn, item): idx for idx, item in enumerate(items)}
+    try:
+        for fut in as_completed(future_to_idx):
+            idx = future_to_idx[fut]
+            results[idx] = fut.result()
+    except BaseException:
+        for f in future_to_idx:
+            f.cancel()
+        executor.shutdown(wait=True, cancel_futures=True)
+        raise
+    else:
+        executor.shutdown(wait=True)
+    return results
+
+
 def _generate_candidates(profile: dict) -> tuple[list[dict], set[int], int]:
     """Dinamik bütçe ile ilk tur aday sorularını üret ve ön filtreden geçir."""
     summary = json.dumps(profile["global"], ensure_ascii=False)
     plan = _select_chunks_and_budget(profile["chapters"])
-    sampled_ids: set[int] = set()
+    sampled_ids: set[int] = {chunk["id"] for chunk, _ in plan}
     prefiltered: list[dict] = []
     total_raw = 0
 
-    for chunk, n_req in plan:
-        sampled_ids.add(chunk["id"])
+    def _gen_one(item: tuple[dict, int]) -> tuple[dict, int, list[dict], int, bool]:
+        chunk, n_req = item
         try:
             data = chat_json(
                 render("planner", n=n_req, profile=summary, chapter_text=chunk["text"]),
                 temperature=0.4,
                 schema=PlannerOutput,
+                stage="planner_gen",
             )
         except ValueError:
+            return chunk, n_req, [], 0, False
+        passed, n_valid = _parse_and_prefilter(data.get("questions", []), chunk)
+        return chunk, n_req, passed, n_valid, True
+
+    max_workers = max(1, int(config.LLM_MAX_WORKERS))
+    outcomes = _run_parallel(plan, _gen_one, max_workers)
+
+    for chunk, n_req, passed, n_valid, ok in outcomes:
+        if not ok:
             print(f"Chunk {chunk['id']}: generation failed")
             continue
-        passed, n_valid = _parse_and_prefilter(data.get("questions", []), chunk)
         total_raw += n_valid
         prefiltered.extend(passed)
         print(f"Chunk {chunk['id']}: {n_valid} candidates (requested {n_req}, prefiltered {len(passed)})")
@@ -454,7 +489,7 @@ def _review(cand: dict, chunk_text: str) -> tuple[bool, str]:
         evidence=cand["evidence"],
     )
     try:
-        r = chat_json(prompt, temperature=0.0, schema=QuestionReview)
+        r = chat_json(prompt, temperature=0.0, schema=QuestionReview, stage="planner_review")
         return bool(r.get("ok", False)), str(r.get("problem", ""))
     except ValueError:
         return False, "review failed"
@@ -464,7 +499,7 @@ def _roundtrip_verify(cand: dict) -> tuple[bool, str, str]:
     """Yalnızca (soru + kanıt) göstererek cevap üret ve referans cevapla hibrit kıyasla."""
     prompt = render("roundtrip_answer", question=cand["text"], evidence=cand["evidence"])
     try:
-        ans = chat_json(prompt, temperature=0.0, schema=RoundTripAnswer)
+        ans = chat_json(prompt, temperature=0.0, schema=RoundTripAnswer, stage="planner_roundtrip")
     except ValueError:
         return False, "", "roundtrip: answer call failed"
 
@@ -495,7 +530,7 @@ def _roundtrip_verify(cand: dict) -> tuple[bool, str, str]:
         predicted_answer=pred,
     )
     try:
-        res = chat_json(match_prompt, temperature=0.0, schema=RoundTripMatch)
+        res = chat_json(match_prompt, temperature=0.0, schema=RoundTripMatch, stage="planner_roundtrip")
     except ValueError:
         return False, pred, "roundtrip: match call failed"
 
@@ -505,16 +540,19 @@ def _roundtrip_verify(cand: dict) -> tuple[bool, str, str]:
     return False, pred, f"roundtrip: {reason}"
 
 
-def _pick_with_roundtrip(
+def _pick_with_review_and_roundtrip(
     pool: list[dict],
     need: int,
     chosen: list[dict],
+    chunk_text: dict[int, str],
     prefer_detail: bool,
+    review_cache: dict[int, tuple[bool, str]],
     rt_cache: dict[int, bool],
 ) -> list[dict]:
-    """Bölümlere yayarak, tekilleştirerek ve kota dolana kadar tembel round-trip ile seç."""
+    """D1: İhtiyaç oldukça (need+1 eşzamanlı) review + geçenlere eşzamanlı round-trip; deterministik seçim."""
     remaining = list(pool)
     picked: list[dict] = []
+    max_workers = max(1, int(config.LLM_MAX_WORKERS))
 
     while remaining and len(picked) < need:
         all_selected = chosen + picked
@@ -529,21 +567,55 @@ def _pick_with_roundtrip(
             return sum(1 for x in all_selected if x["chapter"] == c["chapter"])
 
         remaining.sort(key=lambda c: (used(c), not (prefer_detail and c["is_detail"])))
-        cand = remaining.pop(0)
+        still_needed = need - len(picked)
+        # Paralel modda her seviye için (kalan ihtiyaç + 1) aday eşzamanlı incelenir;
+        # sıralı (lokal Ollama) modda tek tek tembel incelenir.
+        batch_size = min(len(remaining), still_needed + 1) if max_workers > 1 else 1
+        batch = [remaining.pop(0) for _ in range(batch_size)]
 
-        cid = id(cand)
-        if cid not in rt_cache:
-            rt_ok, rt_ans, rt_note = _roundtrip_verify(cand)
-            cand["roundtrip_ok"] = rt_ok
-            cand["roundtrip_answer"] = rt_ans
-            rt_cache[cid] = rt_ok
-            if not rt_ok:
-                cand["review_ok"] = False
-                cand["review_note"] = rt_note
+        # 1) Eşzamanlı review (henüz incelenmemiş adaylar)
+        to_review = [c for c in batch if id(c) not in review_cache]
+        if to_review:
+            rev_results = _run_parallel(
+                to_review,
+                lambda c: _review(c, chunk_text[c["chapter"]]),
+                max_workers,
+            )
+            for cand, (rev_ok, rev_note) in zip(to_review, rev_results):
+                review_cache[id(cand)] = (rev_ok, rev_note)
 
-        if not rt_cache[cid]:
+        reviewed_ok: list[dict] = []
+        for cand in batch:
+            rev_ok, rev_note = review_cache[id(cand)]
+            cand["review_ok"] = rev_ok
+            cand["review_note"] = rev_note
+            if cand.get("evidence_verified") and rev_ok:
+                reviewed_ok.append(cand)
+
+        if not reviewed_ok:
             continue
-        picked.append(cand)
+
+        # 2) Review'dan geçenlere eşzamanlı round-trip
+        to_rt = [c for c in reviewed_ok if id(c) not in rt_cache]
+        if to_rt:
+            rt_results = _run_parallel(to_rt, _roundtrip_verify, max_workers)
+            for cand, (rt_ok, rt_ans, rt_note) in zip(to_rt, rt_results):
+                cand["roundtrip_ok"] = rt_ok
+                cand["roundtrip_answer"] = rt_ans
+                rt_cache[id(cand)] = rt_ok
+                if not rt_ok:
+                    cand["review_ok"] = False
+                    cand["review_note"] = rt_note
+
+        # 3) Deterministik batch sırasıyla seç ve batch-içi kopyaları ele
+        for cand in reviewed_ok:
+            if len(picked) >= need:
+                break
+            if not rt_cache.get(id(cand), False):
+                continue
+            if any(_is_duplicate_pair(cand, x) for x in chosen + picked):
+                continue
+            picked.append(cand)
 
     return picked
 
@@ -562,13 +634,16 @@ def _retry_missing_levels(
     chosen: list[dict],
     missing: dict[str, int],
     sampled_ids: set[int],
+    review_cache: dict[int, tuple[bool, str]],
     rt_cache: dict[int, bool],
 ) -> int:
     """Kota dolmayan seviyeler için kontrollü hedefli retry uygula; sızıntı yapma."""
     summary = json.dumps(profile["global"], ensure_ascii=False)
     chapters = profile["chapters"]
+    chunk_text = {c["id"]: c["text"] for c in chapters}
     retried_chunks: set[int] = set()
     rounds_run = 0
+    max_workers = max(1, int(config.LLM_MAX_WORKERS))
 
     for round_idx in range(1, config.PLANNER_MAX_RETRY_ROUNDS + 1):
         active_missing = {lv: n for lv, n in missing.items() if n > 0}
@@ -588,10 +663,10 @@ def _retry_missing_levels(
         ordered_chunks = sorted(chapters, key=chunk_priority)
         max_chunks_this_round = min(len(ordered_chunks), max(1, min(3, sum(active_missing.values()))))
         retry_chunks = ordered_chunks[:max_chunks_this_round]
-
-        new_candidates: list[dict] = []
         for chunk in retry_chunks:
             retried_chunks.add(chunk["id"])
+
+        def _retry_gen_one(chunk: dict) -> list[dict]:
             n_req = min(3, max(1, sum(active_missing.values())))
             if len(str(chunk.get("text", "")).split()) < config.PLANNER_SHORT_CHUNK_WORDS:
                 n_req = min(n_req, config.PLANNER_SHORT_CHUNK_MAX_CANDIDATES)
@@ -604,35 +679,31 @@ def _retry_missing_levels(
                 chapter_text=chunk["text"],
             )
             try:
-                data = chat_json(prompt, temperature=0.4, schema=PlannerOutput)
+                data = chat_json(prompt, temperature=0.4, schema=PlannerOutput, stage="planner_retry")
             except ValueError:
-                continue
+                return []
             passed, _ = _parse_and_prefilter(
                 data.get("questions", []),
                 chunk,
                 allowed_levels=set(active_missing.keys()),
             )
-            new_candidates.extend(passed)
+            return passed
 
+        per_chunk_passed = _run_parallel(retry_chunks, _retry_gen_one, max_workers)
+        new_candidates: list[dict] = [c for batch in per_chunk_passed for c in batch]
         new_candidates = _dedup_prefiltered(new_candidates)
-        chunk_text = {c["id"]: c["text"] for c in chapters}
-        reviewed_ok: list[dict] = []
-        for cand in new_candidates:
-            if any(_is_duplicate_pair(cand, x) for x in chosen):
-                continue
-            cand["review_ok"], cand["review_note"] = _review(cand, chunk_text[cand["chapter"]])
-            if cand["review_ok"]:
-                reviewed_ok.append(cand)
 
         for level, need in list(active_missing.items()):
             if need <= 0:
                 continue
-            pool = [c for c in reviewed_ok if c["level"] == level]
-            got = _pick_with_roundtrip(
+            pool = [c for c in new_candidates if c["level"] == level]
+            got = _pick_with_review_and_roundtrip(
                 pool,
                 need,
                 chosen,
+                chunk_text,
                 prefer_detail=(level == "recall"),
+                review_cache=review_cache,
                 rt_cache=rt_cache,
             )
             chosen.extend(got)
@@ -646,27 +717,20 @@ def plan_questions(profile: dict) -> list[dict]:
     prefiltered, sampled_ids, total_raw = _generate_candidates(profile)
     deduped = _dedup_prefiltered(prefiltered)
 
-    # Sıkı denetçi yalnızca ön filtre ve ön tekilleştirmeden geçen adayları inceler
-    for c in deduped:
-        c["review_ok"], c["review_note"] = _review(c, chunk_text[c["chapter"]])
-
-    approved = [c for c in deduped if c["evidence_verified"] and c["review_ok"]]
-    print(
-        f"\nCandidates: {total_raw} | prefiltered: {len(prefiltered)} | "
-        f"deduped: {len(deduped)} | approved by reviewer: {len(approved)}"
-    )
-
     chosen: list[dict] = []
+    review_cache: dict[int, tuple[bool, str]] = {}
     rt_cache: dict[int, bool] = {}
     missing: dict[str, int] = {}
 
     for level, need in QUOTA.items():
-        pool = [c for c in approved if c["level"] == level]
-        got = _pick_with_roundtrip(
+        pool = [c for c in deduped if c["level"] == level]
+        got = _pick_with_review_and_roundtrip(
             pool,
             need,
             chosen,
+            chunk_text,
             prefer_detail=(level == "recall"),
+            review_cache=review_cache,
             rt_cache=rt_cache,
         )
         chosen.extend(got)
@@ -674,14 +738,22 @@ def plan_questions(profile: dict) -> list[dict]:
 
     retry_rounds = 0
     if any(n > 0 for n in missing.values()):
-        retry_rounds = _retry_missing_levels(profile, chosen, missing, sampled_ids, rt_cache)
+        retry_rounds = _retry_missing_levels(
+            profile, chosen, missing, sampled_ids, review_cache, rt_cache
+        )
 
     for level, rem in missing.items():
         if rem > 0:
             print(f"WARNING: could not find {rem} more verified '{level}' question(s).")
 
+    rev_tested = len(review_cache)
+    rev_approved = sum(1 for ok, _ in review_cache.values() if ok)
     rt_tested = len(rt_cache)
     rt_passed = sum(1 for ok in rt_cache.values() if ok)
+    print(
+        f"\nCandidates: {total_raw} | prefiltered: {len(prefiltered)} | "
+        f"deduped: {len(deduped)} | reviewed (lazy): {rev_approved}/{rev_tested}"
+    )
     print(
         f"Round-trip: {rt_passed}/{rt_tested} passed | "
         f"retry rounds: {retry_rounds} | final selected: {len(chosen)}"

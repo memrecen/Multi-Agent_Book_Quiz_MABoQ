@@ -55,7 +55,7 @@ def build_output_path(
     test_set_stem: str = "",
 ) -> Path:
     """Baseline dosyasını ezmeden etiketli çıktı CSV yolu üret."""
-    safe_model = model.replace(":", "_")
+    safe_model = model.replace(":", "_").replace("/", "_")
     if tag.strip():
         suffix = tag.strip()
     else:

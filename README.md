@@ -142,8 +142,21 @@ python eval/run_eval.py --slug alice_wonderland_faz4 --test-set eval/test_set_ho
 ### 4. Run Deterministic Unit Tests (No Ollama Required)
 
 ```bash
-python -m unittest eval/test_analyzer_unit.py eval/test_planner_unit.py eval/test_evaluator_unit.py eval/test_resilience_unit.py
+python -m unittest discover -s eval -p "test_*_unit.py"
 ```
+
+### 5. Debugging with LangGraph Studio
+
+Install the developer CLI (kept outside `requirements.txt`) and launch the local Studio server:
+
+```bash
+pip install -U "langgraph-cli[inmem]"
+langgraph dev
+```
+
+In LangGraph Studio, select the `mabq` graph:
+- **Start a session:** Submit `{}` (defaults to the first prepared book in `data/questions/`) or `{"book_slug": "velveteen_rabbit"}` to receive the first question in `bot_message`.
+- **Continue the session:** On the same thread, submit `{"child_answer": "..."}` to step through `prepare_turn -> evaluate -> followup / next / finish`. Optional LangSmith tracing variables are documented in `.env.example`.
 
 ## Configuration
 

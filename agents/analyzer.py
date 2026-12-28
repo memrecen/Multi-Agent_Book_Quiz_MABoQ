@@ -1,7 +1,9 @@
 import hashlib
 import json
 import re
+import threading
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import config
@@ -460,13 +462,14 @@ def _reduce_analyses(
             # Tek tek öğeler bile küçülemiyorsa sonsuz döngüyü önle
             break
 
-        next_level: list[dict] = []
+        results: dict[int, dict] = {}
+        pending: list[tuple[int, str, list[dict]]] = []
         for g_idx, group in enumerate(groups, 1):
             key = f"L{level}_G{g_idx}"
             if len(group) == 1:
                 # Tek öğeli grubu LLM'e tekrar göndermeden doğrudan üst katmana taşı
                 print(f"Pass-through section {key} (1 item)")
-                next_level.append(group[0])
+                results[g_idx] = group[0]
                 continue
             cached = (
                 checkpoint_state["merge_levels"].get(key)
@@ -474,22 +477,66 @@ def _reduce_analyses(
                 else None
             )
             if cached is not None:
-                merged = cached
+                results[g_idx] = cached
                 print(f"Resumed merge {key}")
             else:
+                pending.append((g_idx, key, group))
+
+        max_workers = max(1, int(config.LLM_MAX_WORKERS))
+        if max_workers > 1 and len(pending) > 1:
+            ckpt_lock = threading.Lock()
+            abort_event = threading.Event()
+
+            def _merge_one(g_idx: int, key: str, group: list[dict]) -> tuple[int, str, dict]:
                 merged = chat_json(
                     render("analyzer_merge", section_analyses=_compact_json(group)),
                     schema=SectionSummary,
                     temperature=0.0,
+                    stage="analyzer_merge",
+                )
+                if checkpoint_state is not None and checkpoint_path is not None:
+                    with ckpt_lock:
+                        if not abort_event.is_set():
+                            checkpoint_state["merge_levels"][key] = merged
+                            _save_checkpoint_atomic(checkpoint_path, checkpoint_state)
+                return g_idx, key, merged
+
+            executor = ThreadPoolExecutor(max_workers=min(max_workers, len(pending)))
+            futures = [
+                executor.submit(_merge_one, g_idx, key, group)
+                for g_idx, key, group in pending
+            ]
+            try:
+                for fut in as_completed(futures):
+                    g_idx, key, merged = fut.result()
+                    results[g_idx] = merged
+                    merge_calls += 1
+                    print(f"Merged section {key} ({len(groups[g_idx - 1])} items)")
+            except BaseException:
+                # Bir worker hata fırlatırsa bekleyenleri iptal et, checkpoint'i bozma ve hatayı yükselt
+                abort_event.set()
+                for f in futures:
+                    f.cancel()
+                executor.shutdown(wait=True, cancel_futures=True)
+                raise
+            else:
+                executor.shutdown(wait=True)
+        else:
+            for g_idx, key, group in pending:
+                merged = chat_json(
+                    render("analyzer_merge", section_analyses=_compact_json(group)),
+                    schema=SectionSummary,
+                    temperature=0.0,
+                    stage="analyzer_merge",
                 )
                 merge_calls += 1
                 print(f"Merged section {key} ({len(group)} items)")
                 if checkpoint_state is not None and checkpoint_path is not None:
                     checkpoint_state["merge_levels"][key] = merged
                     _save_checkpoint_atomic(checkpoint_path, checkpoint_state)
-            next_level.append(merged)
+                results[g_idx] = merged
 
-        current = next_level
+        current = [results[idx] for idx in range(1, len(groups) + 1)]
         level += 1
 
     return current, merge_calls
@@ -553,6 +600,7 @@ def analyze_book(
                 ),
                 schema=ChapterAnalysis,
                 temperature=0.0,
+                stage="analyzer_chunk",
             )
             analysis, g_stats = _verify_chapter_analysis(
                 raw_analysis, norm_chunk, known_norm_chars
@@ -594,6 +642,7 @@ def analyze_book(
         render("analyzer_global", chapter_analyses=_compact_json(reduced_items)),
         schema=GlobalAnalysis,
         temperature=0.0,
+        stage="analyzer_global",
     )
 
     full_book_raw = "\n\n".join(c["text"] for c in chapters)
