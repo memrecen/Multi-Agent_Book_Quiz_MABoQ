@@ -12,6 +12,10 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from eval._test_env import clean_subprocess_env, install_test_isolation
+
+install_test_isolation()
+
 import config
 from agents import analyzer
 from eval.eval_pipeline import evaluate_profile
@@ -472,6 +476,7 @@ class TestRollingContextGroundingMapReduceCheckpoint(unittest.TestCase):
                 "peter_rabbit_auto",
                 "--analyze-only",
             ],
+            env=clean_subprocess_env(),
             capture_output=True,
             text=True,
         )

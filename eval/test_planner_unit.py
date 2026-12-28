@@ -10,6 +10,10 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from eval._test_env import clean_subprocess_env, install_test_isolation
+
+install_test_isolation()
+
 import config
 from agents import planner
 from eval.eval_pipeline import evaluate_questions
@@ -516,6 +520,7 @@ class TestPrepareBookPlanOnlyCLI(unittest.TestCase):
                 "--slug",
                 "peter_rabbit_auto",
             ],
+            env=clean_subprocess_env(),
             capture_output=True,
             text=True,
         )
@@ -531,6 +536,7 @@ class TestPrepareBookPlanOnlyCLI(unittest.TestCase):
                 "--slug",
                 "nonexistent_book_slug_xyz",
             ],
+            env=clean_subprocess_env(),
             capture_output=True,
             text=True,
         )
@@ -547,6 +553,7 @@ class TestPrepareBookPlanOnlyCLI(unittest.TestCase):
                 "--slug",
                 "nonexistent_book_slug_xyz",
             ],
+            env=clean_subprocess_env(),
             capture_output=True,
             text=True,
         )

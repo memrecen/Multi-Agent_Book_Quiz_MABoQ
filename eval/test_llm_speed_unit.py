@@ -19,6 +19,10 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from eval._test_env import install_test_isolation  # noqa: E402
+
+install_test_isolation()
+
 import config  # noqa: E402
 import llm  # noqa: E402
 from agents import analyzer, planner  # noqa: E402

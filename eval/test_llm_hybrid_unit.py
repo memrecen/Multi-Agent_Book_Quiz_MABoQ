@@ -15,6 +15,10 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from eval._test_env import install_test_isolation
+
+install_test_isolation()
+
 import config
 import llm
 import prepare_book
@@ -278,6 +282,42 @@ class TestProfileAndCallers(unittest.TestCase):
         p = build_output_path("meta/llama-3.3-70b-instruct:free", 1, "checklist", True)
         self.assertEqual(p.name, "meta_llama-3.3-70b-instruct_free_v1_checklist_para.csv")
         self.assertEqual(p.parent.name, "results")
+
+    def test_dotenv_missing_warns_to_stderr_when_env_file_exists(self):
+        real_import = __import__
+
+        def fake_import(name, *args, **kwargs):
+            if name == "dotenv":
+                raise ImportError("No module named 'dotenv'")
+            return real_import(name, *args, **kwargs)
+
+        buf = io.StringIO()
+        with patch.dict(os.environ, {"MABQ_DISABLE_DOTENV": "0"}):
+            with patch("builtins.__import__", side_effect=fake_import):
+                with patch.object(config.os.path, "isfile", return_value=True):
+                    with redirect_stderr(buf):
+                        config._load_dotenv_if_available()
+
+        err_out = buf.getvalue()
+        self.assertIn("WARNING:", err_out)
+        self.assertIn("python-dotenv", err_out)
+
+    def test_dotenv_missing_silent_when_no_env_file(self):
+        real_import = __import__
+
+        def fake_import(name, *args, **kwargs):
+            if name == "dotenv":
+                raise ImportError("No module named 'dotenv'")
+            return real_import(name, *args, **kwargs)
+
+        buf = io.StringIO()
+        with patch.dict(os.environ, {"MABQ_DISABLE_DOTENV": "0"}):
+            with patch("builtins.__import__", side_effect=fake_import):
+                with patch.object(config.os.path, "isfile", return_value=False):
+                    with redirect_stderr(buf):
+                        config._load_dotenv_if_available()
+
+        self.assertEqual(buf.getvalue(), "")
 
 
 if __name__ == "__main__":

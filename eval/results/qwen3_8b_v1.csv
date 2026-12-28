@@ -1,0 +1,45 @@
+question_id,answer_type,child_answer,human_score,note,level,model_score,model_reasoning
+1,correct,blue,2,,recall,2,"The child correctly identified the color of Peter's jacket as blue, which matches the reference answer."
+1,broken_english,it was blu jacket,2,,recall,2,"The child correctly identifies the color as blue, even though the spelling is incorrect."
+1,wrong,red,0,,recall,0,The child's answer contradicts the evidence passage which clearly states the jacket was blue.
+1,irrelevant,he likes carrots,0,,recall,0,the answer is completely unrelated to the question
+1,dont_know,i dont know,0,,recall,0,The child's answer is 'i dont know' which is not supported by the evidence passage.
+2,correct,his shoes,2,,recall,2,The child correctly identifies that Peter lost his shoes.
+2,broken_english,shoee,2,,recall,2,The child correctly identifies the key point that Peter lost his shoes.
+2,partial,his clothes,1,borderline,recall,0,"The child incorrectly identified 'his clothes' as what Peter lost, while the reference answer states 'his shoes'."
+2,wrong,his hat,0,,recall,0,"The child incorrectly identified the item lost by Peter as 'his hat', while the reference answer states Peter lost 'his shoes'."
+2,dont_know,i dont know,0,,recall,0,"The child's answer is 'I dont know', which is not supported by the evidence passage."
+3,correct,she grew herbs and rabbit tobacco,2,,recall,2,The child correctly identifies the key point that Peter's mother grew herbs and rabbit tobacco.
+3,correct,lavender,2,,recall,2,"The child correctly identified lavender as what Peter's mother grew, which is the key point from the reference answer."
+3,partial,herbs,1,borderline,recall,2,"The child correctly identified 'herbs' as what Peter's mother grew, which is the key point from the reference answer."
+3,wrong,carrots and lettuce,0,confuses with McGregor's garden,recall,0,The child's answer contradicts the evidence passage.
+3,guess_without_reading,vegetables,0,,recall,0,"The child's answer contradicts the evidence passage which clearly states that Peter's mother grew herbs and rabbit tobacco (lavender), not vegetables."
+3,dont_know,no idea,0,,recall,0,"The child's answer contradicts the evidence passage by stating 'no idea', which implies ignorance rather than a correct answer."
+4,correct,because peter ate his vegetables,2,,comprehension,0,the child's answer contradicts the evidence passage
+4,broken_english,peter steal his garden,2,,comprehension,2,"The child correctly identifies that Peter was stealing from Mr. McGregor's garden, which matches the key point in the reference answer."
+4,partial,because he was angry,1,,comprehension,0,the child's answer contradicts the evidence passage
+4,partial,because peter was in his garden,1,borderline,comprehension,0,the child's answer contradicts the evidence passage
+4,wrong,because peter was rude to him,0,,comprehension,0,the child's answer contradicts the evidence passage
+4,dont_know,i dont know,0,,comprehension,0,"The child's answer is 'I dont know', which is not supported by the evidence passage."
+5,correct,mr mcgregor chased him and peter jumped out the window,2,,comprehension,2,The child correctly identifies both key events: Mr. McGregor chasing Peter and Peter jumping out the window.
+5,correct,the man tried to put his foot on him,2,borderline,comprehension,2,"The child correctly identifies that Mr. McGregor tried to put his foot on Peter, which is the key point from the reference answer."
+5,partial,peter ran,1,,comprehension,0,the child's answer contradicts the evidence passage
+5,wrong,peter went home,0,,comprehension,0,the child's answer contradicts the evidence passage
+5,dont_know,i dont remember,0,,comprehension,0,"the child's answer contradicts the evidence passage by stating they don't remember, which is not mentioned in the passage"
+6,correct,because he heard cats are dangerous from his cousin,2,,inference,2,The child correctly identifies that Peter went away quietly because he heard about cats being dangerous from his cousin.
+6,broken_english,cat is dangerous,2,,inference,2,"The child correctly identifies that the cat is dangerous, which is the key point from the reference answer."
+6,partial,because he was scared,1,,inference,0,the child's answer contradicts the evidence passage
+6,wrong,because he liked the cat,0,,inference,0,the child's answer contradicts the evidence passage
+6,dont_know,i dont know,0,,inference,0,"The child's answer is 'I dont know', which is not supported by the evidence passage."
+7,correct,i would hide and look for the gate,2,,inference,2,The child suggests two key actions from the reference answer: hiding and looking for the gate.
+7,broken_english,i go quiet and find door,2,,inference,2,"The child suggests staying calm ('go quiet') and looking for an exit ('find door'), which aligns with the reference answer."
+7,wrong,i would eat more vegetables,0,,inference,0,the answer is irrelevant to the situation described in the passage
+7,irrelevant,i like rabbits,0,,inference,0,The answer is irrelevant to the question and does not address what Peter would do in his situation.
+7,dont_know,i dont know,0,,inference,0,"The child's answer is 'I dont know', which is not a sensible idea or action as required by the reference."
+8,correct,we should listen to our mother,2,,theme_emotion,2,"The child correctly states the key point that we should listen to our mother, which matches the reference answer."
+8,correct,if you dont listen to your mom you can get in trouble like peter,2,,theme_emotion,0,the child's answer contradicts the reference answer by focusing on disobedience and consequences rather than the main point of listening to your mother
+8,broken_english,listen mom or bad things,2,,theme_emotion,0,the child's answer contradicts the reference answer
+8,partial,peter was naughty,1,borderline,theme_emotion,0,the child's answer does not address the lesson about listening to your mother
+8,wrong,you should always go into gardens,0,,theme_emotion,0,the child's answer contradicts the reference answer
+8,guess_without_reading,be kind to others,0,,theme_emotion,0,the answer does not address the key point about listening to your mother
+8,dont_know,i dont know,0,,theme_emotion,0,The child's answer contradicts the evidence passage and reference answer by stating 'i dont know' which is not supported by the evidence.

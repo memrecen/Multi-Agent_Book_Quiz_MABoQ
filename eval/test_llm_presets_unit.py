@@ -15,6 +15,10 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from eval._test_env import install_test_isolation  # noqa: E402
+
+install_test_isolation()
+
 import config  # noqa: E402
 import prepare_book  # noqa: E402
 
@@ -34,8 +38,8 @@ class TestLLMPresetsCatalog(unittest.TestCase):
     def test_all_presets_resolve_without_hardcoded_secrets(self):
         expected = {
             "local": ("ollama", "", "qwen3:8b", "", 0.0),
-            "ds1": ("openai_compat", "https://api.deepseek.com/v1", "deepseek-chat", "DEEPSEEK_API_KEY", 0.2),
-            "ds2": ("openai_compat", "https://api.deepseek.com/v1", "deepseek-reasoner", "DEEPSEEK_API_KEY", 0.2),
+            "ds-flash": ("openai_compat", "https://api.deepseek.com/v1", "deepseek-flash", "DEEPSEEK_API_KEY", 0.2),
+            "ds-pro": ("openai_compat", "https://api.deepseek.com/v1", "deepseek-v4-pro", "DEEPSEEK_API_KEY", 0.2),
             "nvidia1": ("openai_compat", "https://integrate.api.nvidia.com/v1", "nvidia/nemotron-3.5-super-vl-120b-a12b", "NVIDIA_API_KEY", 1.6),
             "nvidia2": ("openai_compat", "https://integrate.api.nvidia.com/v1", "deepseek-ai/deepseek-v4.1-flash", "NVIDIA_API_KEY", 1.6),
             "nvidia3": ("openai_compat", "https://integrate.api.nvidia.com/v1", "nvidia/nemotron-3.5-lightning-30b-a3b", "NVIDIA_API_KEY", 1.6),
@@ -72,9 +76,9 @@ class TestLLMPresetsCatalog(unittest.TestCase):
 
         # 2) Sağlayıcı anahtarı yoksa prepare profilinde LLM_PREPARE_API_KEY, genel durumda LLM_API_KEY fallback
         with patch.dict(os.environ, {"LLM_PREPARE_API_KEY": "sk-prep-legacy", "LLM_API_KEY": "sk-gen-legacy"}, clear=True):
-            config.apply_llm_preset("ds1", profile="prepare")
+            config.apply_llm_preset("ds-flash", profile="prepare")
             self.assertEqual(config.LLM_API_KEY, "sk-prep-legacy")
-            config.apply_llm_preset("ds2")
+            config.apply_llm_preset("ds-pro")
             self.assertEqual(config.LLM_API_KEY, "sk-gen-legacy")
 
     def test_llm_preset_overrides_default_ollama_lines_without_conflict(self):
@@ -113,7 +117,7 @@ class TestLLMPresetsCatalog(unittest.TestCase):
     def test_prepare_profile_preset_and_field_override_precedence(self):
         _reload_config_with_env({"LLM_PROVIDER": "ollama", "LLM_MODEL": "qwen3:8b"})
         env = {
-            "LLM_PREPARE_PRESET": "ds1",
+            "LLM_PREPARE_PRESET": "ds-flash",
             "DEEPSEEK_API_KEY": "sk-ds-prep",
             "LLM_PREPARE_REQUEST_DELAY_SEC": "0.5",
         }
@@ -121,7 +125,7 @@ class TestLLMPresetsCatalog(unittest.TestCase):
             applied = config.apply_llm_profile("prepare")
         self.assertTrue(applied)
         self.assertEqual(config.LLM_PROVIDER, "openai_compat")
-        self.assertEqual(config.MODEL, "deepseek-chat")
+        self.assertEqual(config.MODEL, "deepseek-flash")
         self.assertEqual(config.LLM_API_KEY, "sk-ds-prep")
         # Tekil LLM_PREPARE_* ince ayarı preset üzerine yazabilmeli
         self.assertEqual(config.LLM_REQUEST_DELAY_SEC, 0.5)
@@ -131,7 +135,7 @@ class TestLLMPresetsCatalog(unittest.TestCase):
             config.apply_llm_preset("nvidia9")
         msg = str(ctx.exception)
         self.assertIn("nvidia9", msg)
-        for valid_name in ("local", "ds1", "ds2", "nvidia1", "nvidia2", "nvidia3"):
+        for valid_name in ("local", "ds-flash", "ds-pro", "nvidia1", "nvidia2", "nvidia3"):
             self.assertIn(valid_name, msg)
 
 
@@ -224,7 +228,7 @@ class TestPrepareBookCLIPresets(unittest.TestCase):
         # Sütun başlıkları ve tüm 6 preset görünmeli
         for token in (
             "ad", "sağlayıcı", "model", "delay", "anahtar_değişkeni", "durum",
-            "local", "ds1", "ds2", "nvidia1", "nvidia2", "nvidia3",
+            "local", "ds-flash", "ds-pro", "nvidia1", "nvidia2", "nvidia3",
             "NVIDIA_API_KEY", "DEEPSEEK_API_KEY", "set", "missing",
         ):
             self.assertIn(token, out)

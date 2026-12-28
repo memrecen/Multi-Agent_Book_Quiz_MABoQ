@@ -12,6 +12,10 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from eval._test_env import clean_subprocess_env, install_test_isolation
+
+install_test_isolation()
+
 import config
 import graph
 from agents import evaluator, planner
@@ -455,6 +459,7 @@ class TestRunEvalHelpersAndCompatibility(unittest.TestCase):
         proc = subprocess.run(
             [sys.executable, str(ROOT / "verify_questions.py"), "peter_rabbit_faz2", "--check-only"],
             cwd=str(ROOT),
+            env=clean_subprocess_env(),
             capture_output=True,
             text=True,
         )

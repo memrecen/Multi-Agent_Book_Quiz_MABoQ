@@ -14,6 +14,10 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from eval._test_env import clean_subprocess_env, install_test_isolation  # noqa: E402
+
+install_test_isolation()
+
 import prepare_book  # noqa: E402
 
 
@@ -136,6 +140,7 @@ class TestPrepareBookCLIOptionalArgs(unittest.TestCase):
     def test_plan_only_still_requires_slug(self):
         proc = subprocess.run(
             [sys.executable, str(ROOT / "prepare_book.py"), "--plan-only"],
+            env=clean_subprocess_env(),
             capture_output=True,
             text=True,
         )
@@ -145,6 +150,7 @@ class TestPrepareBookCLIOptionalArgs(unittest.TestCase):
     def test_normal_mode_requires_book_path(self):
         proc = subprocess.run(
             [sys.executable, str(ROOT / "prepare_book.py")],
+            env=clean_subprocess_env(),
             capture_output=True,
             text=True,
         )

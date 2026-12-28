@@ -11,8 +11,13 @@ def _clean(answer: str) -> str:
                   .replace("\nAfter a hint, the child added: ", " / "))
 
 
-def _fallback_report(summary: dict, history: list[dict]) -> str:
-    """Lokal LLM ulaşılamadığında kodla hesaplanan özetten okunaklı yedek rapor üret."""
+def _fallback_report(
+    summary: dict,
+    history: list[dict],
+    *,
+    reason: str = "connection",
+) -> str:
+    """LLM çağrılamadığında veya puanlanan cevap olmadığında kodla özet rapor üret."""
     if summary.get("overall_average") is None:
         overall_line = f"Overall: {summary['overall_label']} (no answers could be scored)"
     else:
@@ -21,11 +26,21 @@ def _fallback_report(summary: dict, history: list[dict]) -> str:
             f"(average {summary['overall_average']}/2.00)"
         )
 
+    if reason == "no_scored":
+        note_line = (
+            "Note: No answers could be automatically scored, so this report shows "
+            "the code-computed summary directly without calling the language model."
+        )
+    else:
+        note_line = (
+            "Note: The language model could not be reached, so this report shows "
+            "the code-computed summary directly."
+        )
+
     lines = [
         "Reading Session Summary (Offline Fallback)",
         "",
-        "Note: The local language model could not be reached, so this report shows "
-        "the code-computed summary directly.",
+        note_line,
         "",
         overall_line,
         f"Reading signal: {summary['read_signal']}",
@@ -57,13 +72,20 @@ def _fallback_report(summary: dict, history: list[dict]) -> str:
 
 def generate_report(history: list[dict]) -> str:
     summary = summarize(history)
+    scored_history = [
+        h for h in history
+        if not h.get("evaluation", {}).get("eval_failed")
+    ]
+    if not scored_history:
+        return _fallback_report(summary, history, reason="no_scored")
+
     compact = [{"level": h["question"]["level"], "question": h["question"]["text"],
                 "child_answer": _clean(h["answer"]), "score": h["evaluation"]["score"],
-                "note": h["evaluation"]["reasoning"]} for h in history]
+                "note": h["evaluation"]["reasoning"]} for h in scored_history]
     prompt = render("reporter", language=config.OUTPUT_LANGUAGE,
                     summary=json.dumps(summary, indent=2),
                     transcript=json.dumps(compact, indent=2, ensure_ascii=False))
     try:
         return chat(prompt, temperature=0.4)
     except LLMConnectionError:
-        return _fallback_report(summary, history)
+        return _fallback_report(summary, history, reason="connection")

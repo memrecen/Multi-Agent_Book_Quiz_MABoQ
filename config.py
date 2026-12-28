@@ -1,13 +1,29 @@
 import copy
 import os
+import sys
 
-try:
-    from dotenv import load_dotenv
+
+def _load_dotenv_if_available() -> None:
+    if os.getenv("MABQ_DISABLE_DOTENV", "").strip().lower() in ("1", "true", "yes", "on"):
+        return
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        project_env = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+        cwd_env = os.path.join(os.getcwd(), ".env")
+        if os.path.isfile(project_env) or os.path.isfile(cwd_env):
+            print(
+                "WARNING: .env file found, but python-dotenv is not installed; .env will not be loaded. "
+                "Install it with: pip install python-dotenv",
+                file=sys.stderr,
+            )
+        return
 
     # .env dosyasını yükle; mevcut OS ortam değişkenleri her zaman öncelikli kalır
     load_dotenv(override=False)
-except ImportError:
-    pass
+
+
+_load_dotenv_if_available()
 
 
 def _env_str(name: str, default: str) -> str:

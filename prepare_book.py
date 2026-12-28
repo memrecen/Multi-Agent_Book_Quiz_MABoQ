@@ -58,7 +58,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--preset",
-        help="Kullanılacak LLM kısayolu (örn. local, ds1, ds2, nvidia1, nvidia2, nvidia3); .env ayarlarını geçersiz kılar",
+        help="Kullanılacak LLM kısayolu (örn. local, ds-flash, ds-pro, nvidia1, nvidia2, nvidia3); .env ayarlarını geçersiz kılar",
     )
     parser.add_argument(
         "--list-presets",

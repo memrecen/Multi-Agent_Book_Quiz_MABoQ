@@ -1,0 +1,82 @@
+[
+  {
+    "id": 1,
+    "level": "recall",
+    "text": "What color was Peter's jacket?",
+    "reference_answer": "blue",
+    "evidence": "It was a blue jacket with brass buttons, quite new.",
+    "chapter": 1,
+    "is_detail": true,
+    "evidence_verified": true
+  },
+  {
+    "id": 2,
+    "level": "recall",
+    "text": "What did Peter lose among the cabbages and the potatoes?",
+    "reference_answer": "his shoes",
+    "evidence": "He lost one of his shoes among the cabbages, AND the other shoe amongst the potatoes.",
+    "chapter": 1,
+    "is_detail": true,
+    "evidence_verified": true
+  },
+  {
+    "id": 3,
+    "level": "recall",
+    "text": "What did Peter's mother grow in her field?",
+    "reference_answer": "herbs and rabbit tobacco (which is lavender)",
+    "evidence": "She also had a little field in which she grew herbs and rabbit tobacco (this is what we call lavender).",
+    "chapter": 3,
+    "is_detail": true,
+    "evidence_verified": true
+  },
+  {
+    "id": 4,
+    "level": "comprehension",
+    "text": "Why did Mr. McGregor chase Peter?",
+    "reference_answer": "because Peter was stealing from his garden",
+    "evidence": "Mr. McGregor was on his hands and knees planting out young cabbages, but he jumped up and ran after Peter, waving a rake and calling out, 'Stop thief!'",
+    "chapter": 1,
+    "is_detail": false,
+    "evidence_verified": true
+  },
+  {
+    "id": 5,
+    "level": "comprehension",
+    "text": "What happened after Peter sneezed?",
+    "reference_answer": "Mr. McGregor chased him again and tried to put his foot on him (optional: Peter jumped out of a window)",
+    "evidence": "Presently Peter sneezed—'Kertyschoo!' Mr. McGregor was after him in no time, AND tried to put his foot upon Peter, who jumped out of a window, upsetting three plants.",
+    "chapter": 1,
+    "is_detail": false,
+    "evidence_verified": true
+  },
+  {
+    "id": 6,
+    "level": "inference",
+    "text": "Why did Peter go away quietly when he saw the white cat?",
+    "reference_answer": "He had heard about cats from his cousin Benjamin Bunny, so he knew cats were dangerous.",
+    "evidence": "Peter thought it best to go away without speaking to her; he had heard about cats from his cousin, little Benjamin Bunny.",
+    "chapter": 2,
+    "is_detail": false,
+    "evidence_verified": true
+  },
+  {
+    "id": 7,
+    "level": "inference",
+    "text": "What would you do if you were in Peter's situation?",
+    "reference_answer": "any sensible idea: stay calm, hide, look for the gate, find a way out, ask someone for help",
+    "evidence": "Peter was most dreadfully frightened; he rushed all over the garden, for he had forgotten the way back to the gate.",
+    "chapter": 1,
+    "is_detail": false,
+    "evidence_verified": true
+  },
+  {
+    "id": 8,
+    "level": "theme_emotion",
+    "text": "What did the story teach about listening to your mother?",
+    "reference_answer": "Listen to your mother and follow her rules (optional: if you disobey, you can get into trouble)",
+    "evidence": "'NOW, my dears,' said old Mrs. Rabbit one morning, 'you may go into the fields or down the lane, but don't go into Mr. McGregor's garden.",
+    "chapter": 1,
+    "is_detail": false,
+    "evidence_verified": true
+  }
+]

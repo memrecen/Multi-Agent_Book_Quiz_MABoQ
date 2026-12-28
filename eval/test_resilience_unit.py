@@ -16,6 +16,10 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from eval._test_env import install_test_isolation
+
+install_test_isolation()
+
 import config
 import graph
 import llm
@@ -182,19 +186,92 @@ class TestLiveSessionResilience(unittest.TestCase):
                 "question": _sample_question(1, "recall"),
                 "answer": "a teacup",
                 "evaluation": {
+                    "score": 2,
+                    "reasoning": "Complete.",
+                    "missing": "",
+                    "child_said_dont_know": False,
+                },
+            }
+        ]
+        with patch.object(reporter, "chat", side_effect=llm.LLMConnectionError("offline")) as mock_chat:
+            rep = reporter.generate_report(history)
+        mock_chat.assert_called_once()
+        self.assertIn("Offline Fallback", rep)
+        self.assertIn("could not be reached", rep)
+        self.assertIn("Overall:", rep)
+
+    def test_reporter_excludes_eval_failed_from_prompt_transcript(self):
+        q_ok = _sample_question(1, "recall")
+        q_fail = _sample_question(2, "comprehension")
+        q_fail["text"] = "FAILED_QUESTION_TEXT"
+        history = [
+            {
+                "question": q_ok,
+                "answer": "a teacup and bread-and-butter",
+                "evaluation": {
+                    "score": 2,
+                    "reasoning": "Complete.",
+                    "missing": "",
+                    "child_said_dont_know": False,
+                },
+            },
+            {
+                "question": q_fail,
+                "answer": "FAILED_CHILD_ANSWER",
+                "evaluation": {
+                    "score": 0,
+                    "reasoning": "Evaluation unavailable (LLMParseError).",
+                    "missing": "",
+                    "child_said_dont_know": False,
+                    "eval_failed": True,
+                },
+            },
+        ]
+        with patch.object(reporter, "chat", return_value="Mocked narrative report") as mock_chat:
+            rep = reporter.generate_report(history)
+
+        self.assertEqual(rep, "Mocked narrative report")
+        mock_chat.assert_called_once()
+        prompt_sent = mock_chat.call_args.args[0]
+        self.assertIn("a teacup and bread-and-butter", prompt_sent)
+        self.assertNotIn("FAILED_CHILD_ANSWER", prompt_sent)
+        self.assertNotIn("FAILED_QUESTION_TEXT", prompt_sent)
+        self.assertNotIn("Evaluation unavailable", prompt_sent)
+
+    def test_reporter_skips_llm_when_all_answers_eval_failed(self):
+        history = [
+            {
+                "question": _sample_question(1, "recall"),
+                "answer": "a teacup",
+                "evaluation": {
                     "score": 0,
                     "reasoning": "Evaluation unavailable (LLMConnectionError).",
                     "missing": "",
                     "child_said_dont_know": False,
                     "eval_failed": True,
                 },
-            }
+            },
+            {
+                "question": _sample_question(2, "inference"),
+                "answer": "she was curious",
+                "evaluation": {
+                    "score": 0,
+                    "reasoning": "Evaluation unavailable (LLMParseError).",
+                    "missing": "",
+                    "child_said_dont_know": False,
+                    "eval_failed": True,
+                },
+            },
         ]
-        with patch.object(reporter, "chat", side_effect=llm.LLMConnectionError("offline")):
+        with patch.object(reporter, "chat", return_value="Should not be called") as mock_chat:
             rep = reporter.generate_report(history)
+
+        mock_chat.assert_not_called()
         self.assertIn("Offline Fallback", rep)
-        self.assertIn("Overall:", rep)
-        self.assertIn("1 of 1 answer(s) could not be automatically scored", rep)
+        self.assertIn("No answers could be automatically scored", rep)
+        self.assertNotIn("could not be reached", rep)
+        self.assertIn("Overall: N/A (no answers could be scored)", rep)
+        self.assertIn("2 of 2 answer(s) could not be automatically scored", rep)
 
     def test_graph_route_skips_followup_when_eval_failed(self):
         q = _sample_question()
