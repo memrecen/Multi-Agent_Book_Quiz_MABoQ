@@ -44,3 +44,6 @@ Desktop.ini
 AI_Reports/
 .langgraph_api/
 data/sessions/
+data/profiles/up_*.json
+data/questions/up_*.json
+data/profiles/.checkpoints/

@@ -1,6 +1,7 @@
 import json
 import re
 import unicodedata
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from pydantic import ValidationError
@@ -537,21 +538,38 @@ def _parse_and_prefilter(
     return passed, total_valid
 
 
-def _run_parallel(items: list, fn, max_workers: int) -> list:
+def _run_parallel(
+    items: list,
+    fn,
+    max_workers: int,
+    *,
+    on_item_done: Callable[[int, int], None] | None = None,
+) -> list:
     """Verilen öğeleri deterministik sırayı koruyarak paralel (veya max_workers<=1 ise sıralı) çalıştır.
 
     Herhangi bir worker hata fırlatırsa bekleyen işleri iptal eder ve hatayı yutmadan yükseltir.
+    on_item_done yalnızca ana iş parçacığında çağrılır (UI güvenliği için).
     """
-    if max_workers <= 1 or len(items) <= 1:
-        return [fn(item) for item in items]
+    total = len(items)
+    if max_workers <= 1 or total <= 1:
+        results = []
+        for done_count, item in enumerate(items, 1):
+            results.append(fn(item))
+            if on_item_done is not None:
+                on_item_done(done_count, total)
+        return results
 
-    results: list = [None] * len(items)
-    executor = ThreadPoolExecutor(max_workers=min(max_workers, len(items)))
+    results = [None] * total
+    executor = ThreadPoolExecutor(max_workers=min(max_workers, total))
     future_to_idx = {executor.submit(fn, item): idx for idx, item in enumerate(items)}
+    done_count = 0
     try:
         for fut in as_completed(future_to_idx):
             idx = future_to_idx[fut]
             results[idx] = fut.result()
+            done_count += 1
+            if on_item_done is not None:
+                on_item_done(done_count, total)
     except BaseException:
         for f in future_to_idx:
             f.cancel()
@@ -562,13 +580,25 @@ def _run_parallel(items: list, fn, max_workers: int) -> list:
     return results
 
 
-def _generate_candidates(profile: dict) -> tuple[list[dict], set[int], int]:
+def _generate_candidates(
+    profile: dict,
+    *,
+    progress_callback: Callable[[str, float, str], None] | None = None,
+) -> tuple[list[dict], set[int], int]:
     """Dinamik bütçe ile ilk tur aday sorularını üret ve ön filtreden geçir."""
     summary = json.dumps(profile["global"], ensure_ascii=False)
     plan = _select_chunks_and_budget(profile["chapters"])
     sampled_ids: set[int] = {chunk["id"] for chunk, _ in plan}
     prefiltered: list[dict] = []
     total_raw = 0
+    total_plan = len(plan)
+
+    if progress_callback is not None:
+        progress_callback(
+            "planner",
+            0.0,
+            f"Generating candidate questions (0/{total_plan} chunks)...",
+        )
 
     def _gen_one(item: tuple[dict, int]) -> tuple[dict, int, list[dict], int, bool]:
         chunk, n_req = item
@@ -584,8 +614,16 @@ def _generate_candidates(profile: dict) -> tuple[list[dict], set[int], int]:
         passed, n_valid = _parse_and_prefilter(data.get("questions", []), chunk)
         return chunk, n_req, passed, n_valid, True
 
+    def _on_chunk_done(done: int, total: int) -> None:
+        if progress_callback is not None:
+            progress_callback(
+                "planner",
+                0.55 * (done / max(1, total)),
+                f"Generating candidate questions ({done}/{total} chunks)...",
+            )
+
     max_workers = max(1, int(config.LLM_MAX_WORKERS))
-    outcomes = _run_parallel(plan, _gen_one, max_workers)
+    outcomes = _run_parallel(plan, _gen_one, max_workers, on_item_done=_on_chunk_done)
 
     for chunk, n_req, passed, n_valid, ok in outcomes:
         if not ok:
@@ -852,18 +890,32 @@ def _retry_missing_levels(
     return rounds_run
 
 
-def plan_questions(profile: dict) -> list[dict]:
+def plan_questions(
+    profile: dict,
+    *,
+    progress_callback: Callable[[str, float, str], None] | None = None,
+) -> list[dict]:
     chunk_text = {c["id"]: c["text"] for c in profile["chapters"]}
     char_tokens = extract_character_tokens(profile)
-    prefiltered, sampled_ids, total_raw = _generate_candidates(profile)
+    prefiltered, sampled_ids, total_raw = _generate_candidates(
+        profile, progress_callback=progress_callback
+    )
     deduped = _dedup_prefiltered(prefiltered, ignore_tokens=char_tokens)
+
+    if progress_callback is not None:
+        progress_callback(
+            "planner",
+            0.58,
+            f"Reviewing and verifying questions ({len(deduped)} candidates)...",
+        )
 
     chosen: list[dict] = []
     review_cache: dict[int, tuple[bool, str]] = {}
     rt_cache: dict[int, bool] = {}
     missing: dict[str, int] = {}
 
-    for level, need in QUOTA.items():
+    quota_items = list(QUOTA.items())
+    for level_idx, (level, need) in enumerate(quota_items, 1):
         pool = [c for c in deduped if c["level"] == level]
         got = _pick_with_review_and_roundtrip(
             pool,
@@ -877,9 +929,21 @@ def plan_questions(profile: dict) -> list[dict]:
         )
         chosen.extend(got)
         missing[level] = need - len(got)
+        if progress_callback is not None:
+            progress_callback(
+                "planner",
+                0.60 + 0.30 * (level_idx / max(1, len(quota_items))),
+                f"Reviewed '{level}' questions ({len(chosen)}/{config.NUM_QUESTIONS} selected)...",
+            )
 
     retry_rounds = 0
     if any(n > 0 for n in missing.values()):
+        if progress_callback is not None:
+            progress_callback(
+                "planner",
+                0.92,
+                "Generating additional questions for missing levels...",
+            )
         retry_rounds = _retry_missing_levels(
             profile,
             chosen,
@@ -912,5 +976,11 @@ def plan_questions(profile: dict) -> list[dict]:
         c["id"] = i
         c["evidence_paragraph"] = extract_evidence_paragraph(
             c["evidence"], chunk_text.get(c["chapter"], "")
+        )
+    if progress_callback is not None:
+        progress_callback(
+            "planner",
+            1.0,
+            f"Question planning complete ({len(chosen)} questions ready).",
         )
     return chosen

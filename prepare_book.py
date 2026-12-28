@@ -4,13 +4,19 @@ import re
 import sys
 import time
 import unicodedata
+from collections.abc import Callable
 from pathlib import Path
 
 import config
 import llm
-from agents.analyzer import analyze_book
+from agents.analyzer import _compute_book_hash, analyze_book
 from agents.planner import plan_questions
+from book_io import extract_text_from_path
 from llm import LLMConnectionError
+
+PROFILES_DIR = Path("data/profiles")
+QUESTIONS_DIR = Path("data/questions")
+CHECKPOINTS_DIR = Path("data/profiles/.checkpoints")
 
 
 def derive_slug(book_path: str) -> str:
@@ -27,11 +33,324 @@ def derive_slug(book_path: str) -> str:
     return slug
 
 
+def derive_upload_slug(filename: str, content_hash: str) -> str:
+    """Yüklenen kitap için 'up_{ad}_{hash8}' biçiminde çakışmasız slug türet."""
+    try:
+        base = derive_slug(filename)
+    except ValueError:
+        base = "book"
+    short_hash = str(content_hash).strip().lower()[:8]
+    return f"up_{base}_{short_hash}"
+
+
 def derive_title(book_path: str) -> str:
     """Kitap dosya adından okunaklı (title-case) başlık türet."""
     stem = Path(book_path).stem
     cleaned = " ".join(re.sub(r"[_-]+", " ", stem).split())
     return cleaned.title() if cleaned else stem
+
+
+def find_prepared_by_hash(
+    book_sha256: str,
+    *,
+    profiles_dir: Path = PROFILES_DIR,
+    questions_dir: Path = QUESTIONS_DIR,
+) -> tuple[str | None, Path | None, Path | None]:
+    """Aynı içerik hash'ine sahip mevcut profil/soru dosyasını bul."""
+    if not book_sha256 or not profiles_dir.exists():
+        return None, None, None
+    for profile_path in sorted(profiles_dir.glob("*.json")):
+        try:
+            data = json.loads(profile_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("book_sha256") == book_sha256:
+            slug = profile_path.stem
+            q_path = questions_dir / f"{slug}.json"
+            return slug, profile_path, (q_path if q_path.exists() else None)
+    return None, None, None
+
+
+def find_checkpoint_by_hash(
+    book_sha256: str,
+    *,
+    checkpoints_dir: Path = CHECKPOINTS_DIR,
+) -> Path | None:
+    """Aynı içerik hash'ine sahip yarım kalmış checkpoint dosyasını bul."""
+    if not book_sha256 or not checkpoints_dir.exists():
+        return None
+    for ckpt_path in sorted(checkpoints_dir.glob("*.checkpoint.json")):
+        try:
+            data = json.loads(ckpt_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and data.get("book_sha256") == book_sha256:
+            return ckpt_path
+    return None
+
+
+def _call_analyze(
+    book_path: str | Path | None,
+    title: str,
+    *,
+    checkpoint_path: Path,
+    resume: bool,
+    keep_checkpoint: bool,
+    text: str | None = None,
+    progress_callback: Callable[[str, float, str], None] | None = None,
+) -> dict:
+    """Mevcut mock test imzalarıyla uyumlu olacak şekilde analyze_book çağır."""
+    kwargs: dict = {
+        "checkpoint_path": checkpoint_path,
+        "resume": resume,
+        "keep_checkpoint": keep_checkpoint,
+    }
+    if text is not None:
+        kwargs["text"] = text
+    if progress_callback is not None:
+        kwargs["progress_callback"] = progress_callback
+    return analyze_book(book_path, title, **kwargs)
+
+
+def _call_plan(
+    profile: dict,
+    *,
+    progress_callback: Callable[[str, float, str], None] | None = None,
+) -> list[dict]:
+    """Mevcut mock test imzalarıyla uyumlu olacak şekilde plan_questions çağır."""
+    if progress_callback is not None:
+        return plan_questions(profile, progress_callback=progress_callback)
+    return plan_questions(profile)
+
+
+def prepare_book(
+    book_path: str | Path | None = None,
+    *,
+    title: str | None = None,
+    slug: str | None = None,
+    text: str | None = None,
+    source_name: str | None = None,
+    overwrite: bool = False,
+    resume: bool = True,
+    keep_checkpoint: bool = False,
+    analyze_only: bool = False,
+    plan_only: bool = False,
+    reuse_if_same_hash: bool = False,
+    progress_callback: Callable[[str, float, str], None] | None = None,
+    profiles_dir: Path = PROFILES_DIR,
+    questions_dir: Path = QUESTIONS_DIR,
+    checkpoints_dir: Path = CHECKPOINTS_DIR,
+) -> dict:
+    """Kitabı analiz et, soru setini üret ve diske kaydet (CLI ve app.py ortak akışı)."""
+    if analyze_only and plan_only:
+        raise ValueError("--analyze-only and --plan-only cannot be used together.")
+
+    if plan_only:
+        if not slug or not slug.strip():
+            raise ValueError("--slug is required when --plan-only is set.")
+        slug = slug.strip()
+        profile_path = profiles_dir / f"{slug}.json"
+        questions_path = questions_dir / f"{slug}.json"
+        if not overwrite and questions_path.exists():
+            raise FileExistsError(
+                f"Target file already exists (use --overwrite or a different --slug): {questions_path}"
+            )
+        if not profile_path.exists():
+            raise FileNotFoundError(f"Profile file not found for --plan-only: {profile_path}")
+        profile = json.loads(profile_path.read_text(encoding="utf-8"))
+        print(f"Loaded existing profile: {profile_path}")
+        try:
+            questions = _call_plan(profile, progress_callback=progress_callback)
+        except ValueError as err:
+            raise ValueError(f"Question planning failed: {err}") from err
+        questions_path.parent.mkdir(parents=True, exist_ok=True)
+        questions_path.write_text(
+            json.dumps(questions, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        return {
+            "slug": slug,
+            "title": str(profile.get("title", "")),
+            "profile_path": profile_path,
+            "questions_path": questions_path,
+            "questions": questions,
+            "status": "planned_only",
+            "book_sha256": str(profile.get("book_sha256", "")),
+        }
+
+    # Hash tabanlı yeniden kullanım modu (app.py yükleme akışı)
+    book_sha256 = ""
+    checkpoint_path: Path | None = None
+    if reuse_if_same_hash:
+        if text is None:
+            if book_path is None:
+                raise ValueError("Either book_path or text must be provided.")
+            text = extract_text_from_path(book_path)
+        book_sha256 = _compute_book_hash(text)
+
+        matched_slug, matched_profile, matched_questions = find_prepared_by_hash(
+            book_sha256, profiles_dir=profiles_dir, questions_dir=questions_dir
+        )
+        if matched_slug and matched_questions and matched_questions.exists():
+            try:
+                cached_questions = json.loads(matched_questions.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                cached_questions = []
+            if isinstance(cached_questions, list) and cached_questions:
+                if progress_callback is not None:
+                    progress_callback(
+                        "cache",
+                        1.0,
+                        "Book was already prepared earlier; loading saved questions.",
+                    )
+                cached_title = title or matched_slug
+                if matched_profile and matched_profile.exists():
+                    try:
+                        cached_title = str(
+                            json.loads(matched_profile.read_text(encoding="utf-8")).get("title", cached_title)
+                        )
+                    except (OSError, ValueError):
+                        pass
+                return {
+                    "slug": matched_slug,
+                    "title": cached_title,
+                    "profile_path": matched_profile,
+                    "questions_path": matched_questions,
+                    "questions": cached_questions,
+                    "status": "reused_full",
+                    "book_sha256": book_sha256,
+                }
+
+        if matched_slug and matched_profile and matched_profile.exists():
+            profile = json.loads(matched_profile.read_text(encoding="utf-8"))
+            if progress_callback is not None:
+                progress_callback(
+                    "analyzer",
+                    1.0,
+                    "Found existing book analysis; skipping to question planning.",
+                )
+            if analyze_only:
+                return {
+                    "slug": matched_slug,
+                    "title": str(profile.get("title", title or matched_slug)),
+                    "profile_path": matched_profile,
+                    "questions_path": None,
+                    "questions": [],
+                    "status": "reused_profile",
+                    "book_sha256": book_sha256,
+                }
+            try:
+                questions = _call_plan(profile, progress_callback=progress_callback)
+            except ValueError as err:
+                raise ValueError(f"Question planning failed: {err}") from err
+            questions_path = questions_dir / f"{matched_slug}.json"
+            saved_q_path: Path | None = None
+            if questions:
+                questions_path.parent.mkdir(parents=True, exist_ok=True)
+                questions_path.write_text(
+                    json.dumps(questions, indent=2, ensure_ascii=False), encoding="utf-8"
+                )
+                saved_q_path = questions_path
+            return {
+                "slug": matched_slug,
+                "title": str(profile.get("title", title or matched_slug)),
+                "profile_path": matched_profile,
+                "questions_path": saved_q_path,
+                "questions": questions,
+                "status": "reused_profile",
+                "book_sha256": book_sha256,
+            }
+
+        name_hint = source_name or (str(book_path) if book_path is not None else (title or "book"))
+        if not slug or not slug.strip():
+            slug = derive_upload_slug(name_hint, book_sha256)
+        else:
+            slug = slug.strip()
+        if not title or not title.strip():
+            title = derive_title(name_hint)
+        else:
+            title = title.strip()
+
+        if resume:
+            checkpoint_path = find_checkpoint_by_hash(
+                book_sha256, checkpoints_dir=checkpoints_dir
+            )
+    else:
+        if not book_path and text is None:
+            raise ValueError("book_path is required unless --plan-only is set.")
+        name_hint = source_name or str(book_path)
+        if not slug or not slug.strip():
+            slug = derive_slug(name_hint)
+        else:
+            slug = slug.strip()
+        if not title or not title.strip():
+            title = derive_title(name_hint)
+        else:
+            title = title.strip()
+
+    profile_path = profiles_dir / f"{slug}.json"
+    questions_path = questions_dir / f"{slug}.json"
+    if checkpoint_path is None:
+        checkpoint_path = checkpoints_dir / f"{slug}.checkpoint.json"
+
+    if not overwrite and not reuse_if_same_hash:
+        targets = [profile_path] if analyze_only else [profile_path, questions_path]
+        existing = [p for p in targets if p.exists()]
+        if existing:
+            paths = ", ".join(str(p) for p in existing)
+            raise FileExistsError(
+                f"Target file already exists (use --overwrite or a different --slug): {paths}"
+            )
+
+    try:
+        profile = _call_analyze(
+            book_path,
+            title,
+            checkpoint_path=checkpoint_path,
+            resume=resume,
+            keep_checkpoint=keep_checkpoint,
+            text=text,
+            progress_callback=progress_callback,
+        )
+    except ValueError as err:
+        raise ValueError(f"Book analysis failed: {err}") from err
+    profile_path.parent.mkdir(parents=True, exist_ok=True)
+    profile_path.write_text(
+        json.dumps(profile, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    print(f"Saved profile to: {profile_path}")
+
+    if analyze_only:
+        return {
+            "slug": slug,
+            "title": title,
+            "profile_path": profile_path,
+            "questions_path": None,
+            "questions": [],
+            "status": "analyzed_only",
+            "book_sha256": str(profile.get("book_sha256", book_sha256)),
+        }
+
+    try:
+        questions = _call_plan(profile, progress_callback=progress_callback)
+    except ValueError as err:
+        raise ValueError(f"Question planning failed: {err}") from err
+    saved_q_path = None
+    if questions or not reuse_if_same_hash:
+        questions_path.parent.mkdir(parents=True, exist_ok=True)
+        questions_path.write_text(
+            json.dumps(questions, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        saved_q_path = questions_path
+
+    return {
+        "slug": slug,
+        "title": title,
+        "profile_path": profile_path,
+        "questions_path": saved_q_path,
+        "questions": questions,
+        "status": "prepared",
+        "book_sha256": str(profile.get("book_sha256", book_sha256)),
+    }
 
 
 def _print_llm_summary(run_t0: float) -> None:
@@ -130,103 +449,56 @@ def main() -> None:
         if derived_notes:
             print(f"Derived: {', '.join(derived_notes)}")
 
-    profile_path = Path(f"data/profiles/{args.slug}.json")
-    questions_path = Path(f"data/questions/{args.slug}.json")
-
-    if not args.overwrite:
-        if args.plan_only:
-            targets = [questions_path]
-        elif args.analyze_only:
-            targets = [profile_path]
-        else:
-            targets = [profile_path, questions_path]
-        existing = [p for p in targets if p.exists()]
-        if existing:
-            paths = ", ".join(str(p) for p in existing)
-            print(
-                f"ERROR: Target file already exists (use --overwrite or a different --slug): {paths}",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-
     llm.reset_llm_stats()
     run_t0 = time.monotonic()
 
-    if args.plan_only:
-        if not profile_path.exists():
-            print(
-                f"ERROR: Profile file not found for --plan-only: {profile_path}",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-        profile = json.loads(profile_path.read_text(encoding="utf-8"))
-        print(f"Loaded existing profile: {profile_path}")
-    else:
-        checkpoint_path = Path(f"data/profiles/.checkpoints/{args.slug}.checkpoint.json")
-        try:
-            profile = analyze_book(
-                args.book_path,
-                args.title,
-                checkpoint_path=checkpoint_path,
-                resume=not args.no_resume,
-                keep_checkpoint=args.keep_checkpoint,
-            )
-        except LLMConnectionError as err:
-            if config.LLM_PROVIDER == "ollama":
-                print(
-                    f"ERROR: Could not reach the local Ollama service during book analysis: {err}\n"
-                    f"Make sure Ollama is running. Any completed chunks are preserved in "
-                    f"checkpoint '{checkpoint_path}'; re-run the same command to resume.",
-                    file=sys.stderr,
-                )
-            else:
-                print(
-                    f"ERROR: Could not reach the LLM API service ({config.LLM_PROVIDER}) during book analysis: {err}\n"
-                    f"Check your API settings and connection. Any completed chunks are preserved in "
-                    f"checkpoint '{checkpoint_path}'; re-run the same command to resume.",
-                    file=sys.stderr,
-                )
-            sys.exit(1)
-        except ValueError as err:
-            print(f"ERROR: Book analysis failed: {err}", file=sys.stderr)
-            sys.exit(1)
-        profile_path.parent.mkdir(parents=True, exist_ok=True)
-        profile_path.write_text(
-            json.dumps(profile, indent=2, ensure_ascii=False), encoding="utf-8"
-        )
-        print(f"Saved profile to: {profile_path}")
-
-        if args.analyze_only:
-            _print_llm_summary(run_t0)
-            return
+    profile_path = PROFILES_DIR / f"{args.slug}.json"
+    checkpoint_path = CHECKPOINTS_DIR / f"{args.slug}.checkpoint.json"
 
     try:
-        questions = plan_questions(profile)
+        result = prepare_book(
+            args.book_path,
+            title=args.title,
+            slug=args.slug,
+            overwrite=args.overwrite,
+            resume=not args.no_resume,
+            keep_checkpoint=args.keep_checkpoint,
+            analyze_only=args.analyze_only,
+            plan_only=args.plan_only,
+        )
+    except (FileExistsError, FileNotFoundError) as err:
+        print(f"ERROR: {err}", file=sys.stderr)
+        sys.exit(1)
     except LLMConnectionError as err:
+        in_planning = bool(args.plan_only or profile_path.exists())
+        stage_name = "question planning" if in_planning else "book analysis"
+        stage_hint = (
+            f"Your book profile is saved at '{profile_path}'; you can resume question generation with --plan-only."
+            if in_planning
+            else f"Any completed chunks are preserved in checkpoint '{checkpoint_path}'; re-run the same command to resume."
+        )
         if config.LLM_PROVIDER == "ollama":
             print(
-                f"ERROR: Could not reach the local Ollama service during question planning: {err}\n"
-                f"Make sure Ollama is running. Your book profile is saved at '{profile_path}'; "
-                f"you can resume question generation with --plan-only.",
+                f"ERROR: Could not reach the local Ollama service during {stage_name}: {err}\n"
+                f"Make sure Ollama is running. {stage_hint}",
                 file=sys.stderr,
             )
         else:
             print(
-                f"ERROR: Could not reach the LLM API service ({config.LLM_PROVIDER}) during question planning: {err}\n"
-                f"Check your API settings and connection. Your book profile is saved at '{profile_path}'; "
-                f"you can resume question generation with --plan-only.",
+                f"ERROR: Could not reach the LLM API service ({config.LLM_PROVIDER}) during {stage_name}: {err}\n"
+                f"Check your API settings and connection. {stage_hint}",
                 file=sys.stderr,
             )
         sys.exit(1)
     except ValueError as err:
-        print(f"ERROR: Question planning failed: {err}", file=sys.stderr)
+        print(f"ERROR: {err}", file=sys.stderr)
         sys.exit(1)
-    questions_path.parent.mkdir(parents=True, exist_ok=True)
-    questions_path.write_text(
-        json.dumps(questions, indent=2, ensure_ascii=False), encoding="utf-8"
-    )
 
-    for q in questions:
+    if args.analyze_only:
+        _print_llm_summary(run_t0)
+        return
+
+    for q in result["questions"]:
         flags = []
         if not q["evidence_verified"]:
             flags.append("EVIDENCE NOT FOUND")

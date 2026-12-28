@@ -3,11 +3,13 @@ import json
 import re
 import threading
 from collections import Counter
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import config
 from agents.planner import _norm
+from book_io import extract_text_from_path
 from llm import chat_json, render
 from schemas import ChapterAnalysis, GlobalAnalysis, SectionSummary
 
@@ -449,6 +451,7 @@ def _reduce_analyses(
     analyses: list[dict],
     checkpoint_state: dict | None = None,
     checkpoint_path: Path | None = None,
+    progress_callback: Callable[[str, float, str], None] | None = None,
 ) -> tuple[list[dict], int]:
     """Girdi bütçeyi aşıyorsa analizleri hiyerarşik Map-Reduce ile ara özetlere indirge."""
     budget = _reduce_input_budget()
@@ -507,11 +510,19 @@ def _reduce_analyses(
                 for g_idx, key, group in pending
             ]
             try:
+                done_merges = 0
                 for fut in as_completed(futures):
                     g_idx, key, merged = fut.result()
                     results[g_idx] = merged
                     merge_calls += 1
+                    done_merges += 1
                     print(f"Merged section {key} ({len(groups[g_idx - 1])} items)")
+                    if progress_callback is not None:
+                        progress_callback(
+                            "analyzer",
+                            0.82 + 0.08 * (done_merges / max(1, len(pending))),
+                            f"Summarizing sections (level {level}, {done_merges}/{len(pending)})...",
+                        )
             except BaseException:
                 # Bir worker hata fırlatırsa bekleyenleri iptal et, checkpoint'i bozma ve hatayı yükselt
                 abort_event.set()
@@ -522,7 +533,7 @@ def _reduce_analyses(
             else:
                 executor.shutdown(wait=True)
         else:
-            for g_idx, key, group in pending:
+            for done_merges, (g_idx, key, group) in enumerate(pending, 1):
                 merged = chat_json(
                     render("analyzer_merge", section_analyses=_compact_json(group)),
                     schema=SectionSummary,
@@ -535,6 +546,12 @@ def _reduce_analyses(
                     checkpoint_state["merge_levels"][key] = merged
                     _save_checkpoint_atomic(checkpoint_path, checkpoint_state)
                 results[g_idx] = merged
+                if progress_callback is not None:
+                    progress_callback(
+                        "analyzer",
+                        0.82 + 0.08 * (done_merges / max(1, len(pending))),
+                        f"Summarizing sections (level {level}, {done_merges}/{len(pending)})...",
+                    )
 
         current = [results[idx] for idx in range(1, len(groups) + 1)]
         level += 1
@@ -543,16 +560,28 @@ def _reduce_analyses(
 
 
 def analyze_book(
-    book_path: str,
+    book_path: str | Path | None,
     title: str,
     checkpoint_path: str | Path | None = None,
     resume: bool = True,
     keep_checkpoint: bool = False,
     max_words: int = config.CHUNK_MAX_WORDS,
+    *,
+    text: str | None = None,
+    progress_callback: Callable[[str, float, str], None] | None = None,
 ) -> dict:
-    text = Path(book_path).read_text(encoding="utf-8")
+    if text is None:
+        if book_path is None:
+            raise ValueError("Either book_path or text must be provided.")
+        text = extract_text_from_path(book_path)
     book_sha256 = _compute_book_hash(text)
     raw_chunks = split_book_chunks(text, max_words=max_words)
+    if not raw_chunks:
+        raise ValueError("Book text is empty after splitting into chunks.")
+
+    total_chunks = len(raw_chunks)
+    if progress_callback is not None:
+        progress_callback("analyzer", 0.0, f"Starting analysis ({total_chunks} chunks)...")
 
     ckpt_path = Path(checkpoint_path) if checkpoint_path is not None else None
     ckpt_state: dict | None = None
@@ -587,7 +616,13 @@ def analyze_book(
         if ckpt_state is not None and cid_key in ckpt_state["chunks"]:
             analysis = ckpt_state["chunks"][cid_key]
             g_stats = ckpt_state.get("chunk_grounding", {}).get(cid_key, {})
-            print(f"Resumed chunk {cid}/{len(raw_chunks)}")
+            print(f"Resumed chunk {cid}/{total_chunks}")
+            if progress_callback is not None:
+                progress_callback(
+                    "analyzer",
+                    0.05 + 0.75 * (cid / max(1, total_chunks)),
+                    f"Resumed chunk {cid}/{total_chunks} from checkpoint",
+                )
         else:
             prev_ctx = _build_rolling_context(
                 prev_analysis, known_char_list, chunk["chapter_title"]
@@ -610,9 +645,15 @@ def analyze_book(
                 ckpt_state["chunk_grounding"][cid_key] = g_stats
                 _save_checkpoint_atomic(ckpt_path, ckpt_state)
             print(
-                f"Analyzed chunk {cid}/{len(raw_chunks)} "
+                f"Analyzed chunk {cid}/{total_chunks} "
                 f"(ch {chunk['chapter_num']} part {chunk['part']})"
             )
+            if progress_callback is not None:
+                progress_callback(
+                    "analyzer",
+                    0.05 + 0.75 * (cid / max(1, total_chunks)),
+                    f"Analyzed chunk {cid}/{total_chunks}",
+                )
 
         for ch in analysis.get("characters", []):
             cname = str(ch.get("name", "")).strip()
@@ -637,7 +678,10 @@ def analyze_book(
         [c["analysis"] for c in chapters],
         checkpoint_state=ckpt_state,
         checkpoint_path=ckpt_path,
+        progress_callback=progress_callback,
     )
+    if progress_callback is not None:
+        progress_callback("analyzer", 0.92, "Building overall book summary...")
     global_raw = chat_json(
         render("analyzer_global", chapter_analyses=_compact_json(reduced_items)),
         schema=GlobalAnalysis,
@@ -655,8 +699,12 @@ def analyze_book(
     if ckpt_path is not None and ckpt_path.exists() and not keep_checkpoint:
         ckpt_path.unlink()
 
+    if progress_callback is not None:
+        progress_callback("analyzer", 1.0, "Book analysis complete.")
+
     return {
         "title": title,
+        "book_sha256": book_sha256,
         "chapters": chapters,
         "global": global_info,
         "grounding": {
