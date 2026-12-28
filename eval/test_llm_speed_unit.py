@@ -413,8 +413,16 @@ class TestParallelAnalyzerAndLazyPlanner(unittest.TestCase):
             "Which climbway broke apart when {weather} arrived?",
         ]
 
+        theme_q_templates = [
+            ("How did the {place} express unity beneath the {sky}?", "Joyful carols under {sky}"),
+            ("What emotion filled the {place} beneath the {sky}?", "Warm gratitude beneath {sky}"),
+            ("How did the {place} celebrate peace beneath the {sky}?", "Cheerful dances under {sky}"),
+            ("What lesson united the {place} beneath the {sky}?", "Shared courage beneath {sky}"),
+        ]
+
         def make_chunk_questions(cid: int) -> list[dict]:
             obj, loc, struct, weather, artisan, gift, place, sky = themes[cid - 1]
+            t_q, t_ref = theme_q_templates[cid - 1]
             return [
                 {
                     "level": "recall",
@@ -439,14 +447,17 @@ class TestParallelAnalyzerAndLazyPlanner(unittest.TestCase):
                 },
                 {
                     "level": "theme_emotion",
-                    "text": f"How did the {place} express unity beneath the {sky}?",
-                    "reference_answer": f"Singing together under {sky}",
+                    "text": t_q.format(place=place, sky=sky),
+                    "reference_answer": t_ref.format(sky=sky),
                     "evidence": f"the entire {place} sang together under the {sky}.",
                     "is_detail": False,
                 },
             ]
 
-        all_rt_words = " ".join(w for t in themes for w in t) + " singing kindness bright old"
+        all_rt_words = (
+            " ".join(w for t in themes for w in t)
+            + " joyful carols warm gratitude cheerful dances shared courage kindness bright old"
+        )
 
         def run_with_workers(workers: int) -> tuple[list[dict], int]:
             review_calls = 0
@@ -474,14 +485,14 @@ class TestParallelAnalyzerAndLazyPlanner(unittest.TestCase):
         qs_seq, rev_seq = run_with_workers(1)
         qs_par, rev_par = run_with_workers(3)
 
-        self.assertEqual(len(qs_seq), 8)
-        self.assertEqual(len(qs_par), 8)
+        self.assertEqual(len(qs_seq), 9)
+        self.assertEqual(len(qs_par), 9)
         # Deterministik seçim sırası workers=1 ve workers=3 arasında birebir aynı olmalı
         self.assertEqual([q["text"] for q in qs_seq], [q["text"] for q in qs_par])
-        # Lazy review: workers=1 iken 16 aday yerine tam kota kadar (8) review yapılmış olmalı
-        self.assertEqual(rev_seq, 8)
-        # workers=3 iken need+1 kuralıyla en fazla 4+3+3+2 = 12 review (16'dan az!)
-        self.assertLessEqual(rev_par, 12)
+        # Lazy review: workers=1 iken 16 aday yerine tam kota kadar (9 = 3+2+2+2) review yapılmış olmalı
+        self.assertEqual(rev_seq, 9)
+        # workers=3 iken need+1 kuralıyla en fazla 4+3+3+3 = 13 review (16'dan az!)
+        self.assertLessEqual(rev_par, 13)
 
     def test_planner_run_parallel_fail_fast_propagates_error(self):
         """Zorunlu (f): _run_parallel içinde hata yutulmamalı."""

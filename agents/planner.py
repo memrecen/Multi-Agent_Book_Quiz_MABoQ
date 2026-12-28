@@ -16,8 +16,8 @@ from schemas import (
     RoundTripMatch,
 )
 
-# Kitap başına hedef soru dağılımı
-QUOTA = {"recall": 3, "comprehension": 2, "inference": 2, "theme_emotion": 1}
+# Kitap başına hedef soru dağılımı (toplam 9 = config.NUM_QUESTIONS)
+QUOTA = {"recall": 3, "comprehension": 2, "inference": 2, "theme_emotion": 2}
 DEFAULTS = {"reference_answer": "", "evidence": "", "is_detail": False}
 
 EXTENDED_YES_NO_STARTS = tuple(YES_NO_STARTS) + ("can", "could", "should", "may", "might")
@@ -31,6 +31,30 @@ STOPWORDS = {
     "then", "there", "they", "this", "to", "up", "was", "were", "what", "when",
     "where", "which", "who", "will", "with", "would", "after", "about", "because",
 }
+
+# Cross-leak hesabında tek başına bilgi sızdırmayan genel zarf/duygu/fiil kelimeleri
+CROSS_LEAK_GENERIC_WORDS = frozenset({
+    # Genel zarf / derece / olumsuzluk
+    "very", "really", "quite", "just", "too", "more", "most", "much", "many",
+    "also", "still", "always", "never", "not", "only", "even", "already",
+    "almost", "soon", "again",
+    # Genel fiiller
+    "feel", "felt", "feeling", "get", "gets", "got", "getting",
+    "make", "makes", "made", "making", "become", "became", "becoming",
+    "go", "goes", "went", "going", "come", "comes", "came", "coming",
+    "want", "wanted", "know", "knew", "think", "thought", "say", "said",
+    "see", "saw", "look", "looked", "try", "tried", "keep", "kept",
+    "take", "took", "give", "gave", "find", "found", "put", "let",
+    "seem", "seemed",
+    # Genel duygu ve niteleme sıfatları
+    "happy", "sad", "angry", "scared", "afraid", "glad", "sorry", "lonely",
+    "excited", "worried", "upset", "proud", "kind", "good", "bad", "big",
+    "little", "small", "old", "new", "real", "great", "nice", "fine", "long",
+    "different", "other", "same", "own",
+    # Genel hikaye/anlatı kelimeleri
+    "story", "book", "people", "person", "thing", "things", "time", "day",
+    "way", "place", "part",
+})
 
 _TOKEN_RE = re.compile(r"[a-z0-9çğıöşü']+")
 _RAW_WORD_RE = re.compile(r"[A-Za-z0-9ÇĞİÖŞÜçğıöşü'’‘]+")
@@ -303,29 +327,117 @@ def _prefilter_candidate(cand: dict, chunk_text: str) -> tuple[bool, str]:
     return True, ""
 
 
-def _is_duplicate_pair(a: dict, b: dict) -> bool:
-    """İki aday yüksek örtüşmeli kanıt veya soru metni paylaşıyor mu kontrol et."""
+def extract_character_tokens(profile: dict | None) -> set[str]:
+    """Profildeki karakter adlarından containment/cross-leak hesabında dışlanacak kelime kümesini çıkar."""
+    if not isinstance(profile, dict):
+        return set()
+    names: list[str] = []
+    global_info = profile.get("global")
+    if isinstance(global_info, dict):
+        for item in global_info.get("main_characters") or []:
+            if isinstance(item, dict):
+                name = str(item.get("name", "")).strip()
+                if name:
+                    names.append(name)
+            elif isinstance(item, str) and item.strip():
+                names.append(item.strip())
+    for ch in profile.get("chapters") or []:
+        if not isinstance(ch, dict):
+            continue
+        analysis = ch.get("analysis")
+        if not isinstance(analysis, dict):
+            continue
+        for item in analysis.get("characters") or []:
+            if isinstance(item, dict):
+                name = str(item.get("name", "")).strip()
+                if name:
+                    names.append(name)
+            elif isinstance(item, str) and item.strip():
+                names.append(item.strip())
+
+    tokens: set[str] = set()
+    for name in names:
+        tokens.update(_content_tokens(name))
+    return tokens
+
+
+def detect_overlap_reason(
+    a: dict,
+    b: dict,
+    ignore_tokens: set[str] | None = None,
+) -> str | None:
+    """İki aday arasında kanıt/soru tekrarı, referans containment veya cross-leak varsa kural adını döndür."""
     ev_a = _norm(str(a.get("evidence", "")))
     ev_b = _norm(str(b.get("evidence", "")))
     if ev_a and ev_b:
-        if ev_a == ev_b or ev_a in ev_b or ev_b in ev_a:
-            return True
-        if _jaccard(set(_tokens(ev_a)), set(_tokens(ev_b))) >= config.PLANNER_DEDUP_EVIDENCE_JACCARD:
-            return True
+        if ev_a == ev_b:
+            return "evidence_exact"
+        if ev_a in ev_b or ev_b in ev_a:
+            return "evidence_substring"
+        ev_jac = _jaccard(set(_tokens(ev_a)), set(_tokens(ev_b)))
+        if ev_jac >= config.PLANNER_DEDUP_EVIDENCE_JACCARD:
+            return f"evidence_jaccard({ev_jac:.2f})"
 
     q_a = _norm(str(a.get("text", "")))
     q_b = _norm(str(b.get("text", "")))
     if q_a and q_b:
         if q_a == q_b:
-            return True
-        if _jaccard(set(_tokens(q_a)), set(_tokens(q_b))) >= config.PLANNER_DEDUP_QUESTION_JACCARD:
-            return True
+            return "question_exact"
+        q_jac = _jaccard(set(_tokens(q_a)), set(_tokens(q_b)))
+        if q_jac >= config.PLANNER_DEDUP_QUESTION_JACCARD:
+            return f"question_jaccard({q_jac:.2f})"
 
-    return False
+    ignored = ignore_tokens or set()
+    ra = set(_content_tokens(_strip_optional(str(a.get("reference_answer", ""))))) - ignored
+    rb = set(_content_tokens(_strip_optional(str(b.get("reference_answer", ""))))) - ignored
+    if ra and rb:
+        shared = ra & rb
+        cont = len(shared) / min(len(ra), len(rb))
+        if (
+            len(shared) >= config.PLANNER_DEDUP_REF_MIN_SHARED
+            and cont >= config.PLANNER_DEDUP_REF_CONTAINMENT
+        ):
+            return f"ref_containment({cont:.2f}, shared={sorted(shared)})"
+
+    # İki yönlü cross-leak: bir sorunun metni diğer sorunun yeni (genel olmayan) cevap kelimelerini ele veriyor mu?
+    cross_ignored = ignored | CROSS_LEAK_GENERIC_WORDS
+    qa_ct = set(_content_tokens(str(a.get("text", "")))) - cross_ignored
+    qb_ct = set(_content_tokens(str(b.get("text", "")))) - cross_ignored
+    ra_cl = ra - CROSS_LEAK_GENERIC_WORDS
+    rb_cl = rb - CROSS_LEAK_GENERIC_WORDS
+    for q_src, q_dst, r_dst in ((qa_ct, qb_ct, rb_cl), (qb_ct, qa_ct, ra_cl)):
+        r_novel = r_dst - q_dst
+        if q_src and len(r_novel) >= config.PLANNER_CROSS_LEAK_MIN_NOVEL:
+            leaked = q_src & r_novel
+            ratio = len(leaked) / len(r_novel)
+            if ratio >= config.PLANNER_CROSS_LEAK_OVERLAP:
+                return f"cross_leak({ratio:.2f}, leaked={sorted(leaked)})"
+
+    return None
 
 
-def _dedup_prefiltered(candidates: list[dict]) -> list[dict]:
-    """Review öncesi: aynı seviyedeki kanıt/soru kopyalarını ve birebir soru tekrarlarını ele."""
+def _is_duplicate_pair(
+    a: dict,
+    b: dict,
+    ignore_tokens: set[str] | None = None,
+) -> bool:
+    """İki aday yüksek örtüşmeli kanıt, soru, referans containment veya cross-leak paylaşıyor mu kontrol et."""
+    return detect_overlap_reason(a, b, ignore_tokens=ignore_tokens) is not None
+
+
+def _log_dedup_drop(dropped: dict, existing: dict, rule: str) -> None:
+    """Filtre bir adayı elediğinde hangi çifti hangi kuralla elediğini logla."""
+    print(
+        f"Dedup [{rule}]: dropped ch{dropped.get('chapter')} '{dropped.get('text', '')}' "
+        f"(vs ch{existing.get('chapter')} '{existing.get('text', '')}')"
+    )
+
+
+def _dedup_prefiltered(
+    candidates: list[dict],
+    ignore_tokens: set[str] | None = None,
+) -> list[dict]:
+    """Review öncesi: aynı seviyedeki kanıt/soru/cevap kopyalarını ve birebir soru tekrarlarını ele."""
     kept: list[dict] = []
     # Önce is_detail=True (recall için) ve daha zengin kanıtlı adayları öne al
     ordered = sorted(
@@ -335,17 +447,24 @@ def _dedup_prefiltered(candidates: list[dict]) -> list[dict]:
     for cand in ordered:
         dup = False
         for existing in kept:
-            if cand["level"] == existing["level"] and _is_duplicate_pair(cand, existing):
-                dup = True
-                break
+            if cand["level"] == existing["level"]:
+                rule = detect_overlap_reason(cand, existing, ignore_tokens=ignore_tokens)
+                if rule is not None:
+                    _log_dedup_drop(cand, existing, rule)
+                    dup = True
+                    break
             q_a = _norm(str(cand.get("text", "")))
             q_b = _norm(str(existing.get("text", "")))
-            if q_a and q_b and (
-                q_a == q_b
-                or _jaccard(set(_tokens(q_a)), set(_tokens(q_b))) >= config.PLANNER_DEDUP_QUESTION_JACCARD
-            ):
-                dup = True
-                break
+            if q_a and q_b:
+                if q_a == q_b:
+                    _log_dedup_drop(cand, existing, "question_exact")
+                    dup = True
+                    break
+                q_jac = _jaccard(set(_tokens(q_a)), set(_tokens(q_b)))
+                if q_jac >= config.PLANNER_DEDUP_QUESTION_JACCARD:
+                    _log_dedup_drop(cand, existing, f"question_jaccard({q_jac:.2f})")
+                    dup = True
+                    break
         if not dup:
             kept.append(cand)
     return kept
@@ -548,6 +667,7 @@ def _pick_with_review_and_roundtrip(
     prefer_detail: bool,
     review_cache: dict[int, tuple[bool, str]],
     rt_cache: dict[int, bool],
+    ignore_tokens: set[str] | None = None,
 ) -> list[dict]:
     """D1: İhtiyaç oldukça (need+1 eşzamanlı) review + geçenlere eşzamanlı round-trip; deterministik seçim."""
     remaining = list(pool)
@@ -556,10 +676,20 @@ def _pick_with_review_and_roundtrip(
 
     while remaining and len(picked) < need:
         all_selected = chosen + picked
-        remaining = [
-            c for c in remaining
-            if not any(_is_duplicate_pair(c, x) for x in all_selected)
-        ]
+        filtered_remaining: list[dict] = []
+        for cand in remaining:
+            hit_rule = None
+            hit_existing = None
+            for existing in all_selected:
+                hit_rule = detect_overlap_reason(cand, existing, ignore_tokens=ignore_tokens)
+                if hit_rule is not None:
+                    hit_existing = existing
+                    break
+            if hit_rule is not None and hit_existing is not None:
+                _log_dedup_drop(cand, hit_existing, hit_rule)
+            else:
+                filtered_remaining.append(cand)
+        remaining = filtered_remaining
         if not remaining:
             break
 
@@ -613,7 +743,15 @@ def _pick_with_review_and_roundtrip(
                 break
             if not rt_cache.get(id(cand), False):
                 continue
-            if any(_is_duplicate_pair(cand, x) for x in chosen + picked):
+            dup_rule = None
+            dup_existing = None
+            for existing in chosen + picked:
+                dup_rule = detect_overlap_reason(cand, existing, ignore_tokens=ignore_tokens)
+                if dup_rule is not None:
+                    dup_existing = existing
+                    break
+            if dup_rule is not None and dup_existing is not None:
+                _log_dedup_drop(cand, dup_existing, dup_rule)
                 continue
             picked.append(cand)
 
@@ -636,6 +774,7 @@ def _retry_missing_levels(
     sampled_ids: set[int],
     review_cache: dict[int, tuple[bool, str]],
     rt_cache: dict[int, bool],
+    ignore_tokens: set[str] | None = None,
 ) -> int:
     """Kota dolmayan seviyeler için kontrollü hedefli retry uygula; sızıntı yapma."""
     summary = json.dumps(profile["global"], ensure_ascii=False)
@@ -691,7 +830,7 @@ def _retry_missing_levels(
 
         per_chunk_passed = _run_parallel(retry_chunks, _retry_gen_one, max_workers)
         new_candidates: list[dict] = [c for batch in per_chunk_passed for c in batch]
-        new_candidates = _dedup_prefiltered(new_candidates)
+        new_candidates = _dedup_prefiltered(new_candidates, ignore_tokens=ignore_tokens)
 
         for level, need in list(active_missing.items()):
             if need <= 0:
@@ -705,6 +844,7 @@ def _retry_missing_levels(
                 prefer_detail=(level == "recall"),
                 review_cache=review_cache,
                 rt_cache=rt_cache,
+                ignore_tokens=ignore_tokens,
             )
             chosen.extend(got)
             missing[level] -= len(got)
@@ -714,8 +854,9 @@ def _retry_missing_levels(
 
 def plan_questions(profile: dict) -> list[dict]:
     chunk_text = {c["id"]: c["text"] for c in profile["chapters"]}
+    char_tokens = extract_character_tokens(profile)
     prefiltered, sampled_ids, total_raw = _generate_candidates(profile)
-    deduped = _dedup_prefiltered(prefiltered)
+    deduped = _dedup_prefiltered(prefiltered, ignore_tokens=char_tokens)
 
     chosen: list[dict] = []
     review_cache: dict[int, tuple[bool, str]] = {}
@@ -732,6 +873,7 @@ def plan_questions(profile: dict) -> list[dict]:
             prefer_detail=(level == "recall"),
             review_cache=review_cache,
             rt_cache=rt_cache,
+            ignore_tokens=char_tokens,
         )
         chosen.extend(got)
         missing[level] = need - len(got)
@@ -739,7 +881,13 @@ def plan_questions(profile: dict) -> list[dict]:
     retry_rounds = 0
     if any(n > 0 for n in missing.values()):
         retry_rounds = _retry_missing_levels(
-            profile, chosen, missing, sampled_ids, review_cache, rt_cache
+            profile,
+            chosen,
+            missing,
+            sampled_ids,
+            review_cache,
+            rt_cache,
+            ignore_tokens=char_tokens,
         )
 
     for level, rem in missing.items():

@@ -1,6 +1,6 @@
 # MABQ — Multi-Agent Book Quiz
 
-**MABQ** (Multi-Agent Book Quiz) is a local, multi-agent reading comprehension assessment system for children. Powered by **LangGraph**, **Streamlit**, **Pydantic**, and local LLMs via **Ollama** (`qwen3:8b`, `NUM_CTX=6144`), it analyzes short or long books, generates evidence-backed comprehension questions, conducts an interactive quiz with adaptive follow-up hints, evaluates responses on a 0–2 scale, and produces a structured reading comprehension report.
+**MABQ** (Multi-Agent Book Quiz) is a local-first, multi-agent reading comprehension assessment system for children. By default it runs fully locally with **LangGraph**, **Streamlit**, **Pydantic**, and **Ollama** (`qwen3:8b`, `NUM_CTX=6144`), with optional OpenAI-compatible cloud API presets (`config.py`, `.env.example`) for faster offline book preparation or opt-in cloud usage. It analyzes short or long books, generates evidence-backed comprehension questions, conducts an interactive quiz with adaptive follow-up hints, evaluates responses on a 0–2 scale, and produces a structured reading comprehension report.
 
 ## Features
 
@@ -123,7 +123,14 @@ python eval/eval_pipeline.py --slug peter_rabbit_faz2
 streamlit run app.py
 ```
 
-Select a prepared book, click **Start session**, and chat with **Book Buddy**. If Ollama goes offline mid-session, the app surfaces a clear warning, excludes failed evaluations from averages, and falls back to a code-computed report at the end.
+Select a prepared book, click **Start session**, and chat with **Book Buddy**. Completed sessions are automatically saved locally under `data/sessions/` (git-ignored) and can also be downloaded as JSON or Markdown directly from the UI. If Ollama goes offline mid-session, the app surfaces a clear warning, excludes failed evaluations from averages, and falls back to a code-computed report at the end.
+
+#### Privacy & Local vs. Cloud Mode
+
+- **Default (Local Ollama):** When `LLM_PROVIDER=ollama` (default), all book text, child answers, and reports stay on your machine.
+- **Cloud API Warning:** When `LLM_PROVIDER=openai_compat` (or a cloud `LLM_PRESET` such as `ds-flash` / `nvidia1`–`nvidia3`) is active, prompts—including a child's free-text answers during a live quiz—are sent to the configured third-party API endpoint.
+- **Recommended Hybrid Setup:** Keep live quizzes local (`LLM_PRESET=` empty / `local`) and use `LLM_PREPARE_PRESET` (or `prepare_book.py --preset ...`) only for offline book preparation.
+- **Safety Lock (`ALLOW_CLOUD_QUIZ`):** Defaults to `false`. `app.py` blocks starting a live quiz against a cloud provider unless you explicitly set `ALLOW_CLOUD_QUIZ=true` in your environment / `.env`.
 
 ### 3. Run Evaluator Benchmarks
 
@@ -166,7 +173,9 @@ Key settings in `config.py`:
 | --- | --- | --- |
 | `MODEL` | `"qwen3:8b"` | Local Ollama model name |
 | `NUM_CTX` | `6144` | Context window size passed to Ollama |
-| `NUM_QUESTIONS` | `8` | Target number of quiz questions |
+| `NUM_QUESTIONS` | `9` | Target number of quiz questions (`3/2/2/2` across Bloom levels) |
+| `ALLOW_CLOUD_QUIZ` | `False` | Safety lock blocking live cloud quizzes in `app.py` unless explicitly enabled |
+| `SESSIONS_DIR` | `"data/sessions"` | Local directory where completed quiz sessions are saved (git-ignored) |
 | `MAX_FOLLOWUPS` | `1` | Maximum follow-up hints per question |
 | `EVAL_VOTES` | `1` | Evaluator runs per answer (median taken when `> 1`) |
 | `OUTPUT_LANGUAGE` | `"English"` | Final narrative report language (e.g., `"Turkish"`) |

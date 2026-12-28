@@ -1,8 +1,10 @@
 """FAZ 2 Planner için LLM çağrısı yapmayan deterministik birim ve şema testleri."""
 
+import io
 import subprocess
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -559,6 +561,233 @@ class TestPrepareBookPlanOnlyCLI(unittest.TestCase):
         )
         self.assertNotEqual(proc_conflict.returncode, 0)
         self.assertIn("cannot be used together", proc_conflict.stderr)
+
+
+class TestContainmentCrossLeakAndQuota(unittest.TestCase):
+    def test_quota_and_num_questions_consistent_3_2_2_2(self):
+        self.assertEqual(
+            planner.QUOTA,
+            {"recall": 3, "comprehension": 2, "inference": 2, "theme_emotion": 2},
+        )
+        self.assertEqual(sum(planner.QUOTA.values()), config.NUM_QUESTIONS)
+        self.assertEqual(config.NUM_QUESTIONS, 9)
+
+    def test_vr_nim3_q6_q7_caught_by_ref_containment_and_logged(self):
+        profile = {
+            "global": {"main_characters": [{"name": "Velveteen Rabbit"}, {"name": "Boy"}]},
+            "chapters": [{"id": 6, "analysis": {"characters": ["little Rabbit"]}}],
+        }
+        char_tokens = planner.extract_character_tokens(profile)
+        q6 = {
+            "chapter": 6,
+            "level": "recall",
+            "text": "Where was the little Rabbit carried after being put into a sack?",
+            "reference_answer": "the end of the garden behind the fowl-house",
+            "evidence": "And so the little Rabbit was put into a sack and carried out to the end of the garden behind the fowl-house.",
+            "is_detail": True,
+        }
+        q7 = {
+            "chapter": 7,
+            "level": "recall",
+            "text": "Where did the Velveteen Rabbit lie while the Boy was asleep?",
+            "reference_answer": "among the old picture-books in the corner behind the fowl-house",
+            "evidence": "And while the Boy was asleep, the little Rabbit lay among the old picture-books in the corner behind the fowl-house.",
+            "is_detail": True,
+        }
+        rule = planner.detect_overlap_reason(q6, q7, ignore_tokens=char_tokens)
+        self.assertIsNotNone(rule)
+        self.assertTrue(rule.startswith("ref_containment("), rule)
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            deduped = planner._dedup_prefiltered([q6, q7], ignore_tokens=char_tokens)
+        self.assertEqual(len(deduped), 1)
+        log = buf.getvalue()
+        self.assertIn("Dedup [ref_containment(", log)
+        self.assertIn("dropped ch", log)
+
+    def test_cross_leak_caught_and_logged(self):
+        profile = {"global": {"main_characters": [{"name": "Peter"}]}, "chapters": []}
+        char_tokens = planner.extract_character_tokens(profile)
+        q_target = {
+            "chapter": 1,
+            "level": "recall",
+            "text": "What blocked Peter's way out?",
+            "reference_answer": "A locked wooden door",
+            "evidence": "Peter saw a locked wooden door at the edge of the wall.",
+            "is_detail": True,
+        }
+        q_leaker = {
+            "chapter": 2,
+            "level": "comprehension",
+            "text": "Why did Peter cry beside the locked wooden door?",
+            "reference_answer": "He could not squeeze underneath it",
+            "evidence": "Peter began to shed big tears because he could not squeeze underneath.",
+            "is_detail": False,
+        }
+        rule = planner.detect_overlap_reason(q_leaker, q_target, ignore_tokens=char_tokens)
+        self.assertIsNotNone(rule)
+        self.assertTrue(rule.startswith("cross_leak("), rule)
+
+    def test_character_names_mr_mcgregor_ignored_and_unrelated_pair_kept(self):
+        """'Mr. McGregor' ortak olan iki alakasız soru containment veya cross-leak ile elenmemeli."""
+        profile = {
+            "global": {
+                "main_characters": [
+                    {"name": "Peter Rabbit", "role": "protagonist"},
+                    {"name": "Mr. McGregor", "role": "gardener"},
+                ]
+            },
+            "chapters": [
+                {"id": 1, "analysis": {"characters": ["Mr. McGregor", "Peter"]}},
+            ],
+        }
+        char_tokens = planner.extract_character_tokens(profile)
+        self.assertIn("mr", char_tokens)
+        self.assertIn("mcgregor", char_tokens)
+
+        q1 = {
+            "chapter": 1,
+            "level": "recall",
+            "text": "What was Mr. McGregor planting in the garden?",
+            "reference_answer": "Mr. McGregor planted young cabbages",
+            "evidence": "Mr. McGregor was on his hands and knees planting out young cabbages.",
+            "is_detail": True,
+        }
+        q2 = {
+            "chapter": 2,
+            "level": "recall",
+            "text": "What tool did Mr. McGregor wave while chasing Peter?",
+            "reference_answer": "Mr. McGregor waved a rake",
+            "evidence": "He jumped up and ran after Peter, waving a heavy garden rake.",
+            "is_detail": True,
+        }
+        # Karakter adları hariç ortak kelime yok -> elenmemeli
+        self.assertIsNone(planner.detect_overlap_reason(q1, q2, ignore_tokens=char_tokens))
+        deduped = planner._dedup_prefiltered([q1, q2], ignore_tokens=char_tokens)
+        self.assertEqual(len(deduped), 2)
+
+    def test_vr_nim3_q7_q3_not_false_positive_cross_leak(self):
+        profile = {
+            "global": {"main_characters": [{"name": "Velveteen Rabbit"}, {"name": "Boy"}, {"name": "Nana"}]},
+            "chapters": [],
+        }
+        char_tokens = planner.extract_character_tokens(profile)
+        q3 = {
+            "chapter": 3,
+            "level": "comprehension",
+            "text": "Why did Nana have to look for the Velveteen Rabbit with a candle?",
+            "reference_answer": "the Boy could not sleep unless the Rabbit was there",
+            "evidence": "Nana had to come and look for him with the candle because the Boy could not sleep.",
+            "is_detail": False,
+        }
+        q7 = {
+            "chapter": 7,
+            "level": "recall",
+            "text": "Where did the Velveteen Rabbit lie while the Boy was asleep?",
+            "reference_answer": "among the old picture-books in the corner behind the fowl-house",
+            "evidence": "While the Boy was asleep, the little Rabbit lay among the old picture-books.",
+            "is_detail": True,
+        }
+        self.assertIsNone(planner.detect_overlap_reason(q7, q3, ignore_tokens=char_tokens))
+
+    def test_cross_leak_ignores_generic_words_very_and_happy(self):
+        """Yalnızca 'very' veya 'happy' ortak olan alakasız sorular cross_leak ile elenmemeli."""
+        profile = {
+            "global": {"main_characters": [{"name": "Velveteen Rabbit"}, {"name": "Boy"}]},
+            "chapters": [],
+        }
+        char_tokens = planner.extract_character_tokens(profile)
+
+        # 1) 'very' vakası
+        q_very_src = {
+            "chapter": 1,
+            "level": "inference",
+            "text": "Why did the mechanical toys act very superior toward others?",
+            "reference_answer": "They were full of modern ideas",
+            "evidence": "The mechanical toys were very superior and full of modern ideas.",
+            "is_detail": False,
+        }
+        q_very_dst = {
+            "chapter": 7,
+            "level": "theme_emotion",
+            "text": "How did the Velveteen Rabbit feel in the sack?",
+            "reference_answer": "very shabby",
+            "evidence": "His coat had grown very shabby from years of hugging.",
+            "is_detail": False,
+        }
+        self.assertIsNone(planner.detect_overlap_reason(q_very_src, q_very_dst, ignore_tokens=char_tokens))
+
+        # 2) 'happy' vakası
+        q_happy_src = {
+            "chapter": 3,
+            "level": "comprehension",
+            "text": "What made the Boy happy during spring afternoons?",
+            "reference_answer": "Playing in the flower garden",
+            "evidence": "They had long sunlit afternoons playing in the flower garden.",
+            "is_detail": False,
+        }
+        q_happy_dst = {
+            "chapter": 8,
+            "level": "theme_emotion",
+            "text": "How did the Rabbit react when he leaped with the wild rabbits?",
+            "reference_answer": "happy and grateful",
+            "evidence": "He felt deeply happy and grateful to leap across the grass.",
+            "is_detail": False,
+        }
+        self.assertIsNone(planner.detect_overlap_reason(q_happy_src, q_happy_dst, ignore_tokens=char_tokens))
+
+    def test_cross_leak_still_catches_concrete_bracken_and_door(self):
+        """Somut kelimeler ('bracken', 'door') cross_leak ile yakalanmaya devam etmeli."""
+        profile = {
+            "global": {"main_characters": [{"name": "Velveteen Rabbit"}, {"name": "Peter"}]},
+            "chapters": [],
+        }
+        char_tokens = planner.extract_character_tokens(profile)
+
+        # 'bracken' vakası
+        q_bracken_dst = {
+            "chapter": 4,
+            "level": "recall",
+            "text": "Where did the Velveteen Rabbit sit still while hiding?",
+            "reference_answer": "in the tall bracken",
+            "evidence": "He sat still in the tall bracken hoping not to be noticed.",
+            "is_detail": True,
+        }
+        q_bracken_src = {
+            "chapter": 5,
+            "level": "comprehension",
+            "text": "What crawled over the Rabbit's paws in the bracken?",
+            "reference_answer": "Little ants crawled past",
+            "evidence": "Quiet evenings in the wood when little ants ran over his paws.",
+            "is_detail": False,
+        }
+        rule_bracken = planner.detect_overlap_reason(q_bracken_src, q_bracken_dst, ignore_tokens=char_tokens)
+        self.assertIsNotNone(rule_bracken)
+        self.assertTrue(rule_bracken.startswith("cross_leak("), rule_bracken)
+        self.assertIn("bracken", rule_bracken)
+
+        # 'door' vakası
+        q_door_dst = {
+            "chapter": 1,
+            "level": "recall",
+            "text": "What did Peter find in the garden wall?",
+            "reference_answer": "A locked door",
+            "evidence": "He found a locked door set inside the stone wall.",
+            "is_detail": True,
+        }
+        q_door_src = {
+            "chapter": 2,
+            "level": "comprehension",
+            "text": "Why could Peter not go through the door?",
+            "reference_answer": "He was too fat to squeeze underneath",
+            "evidence": "There was no room for a fat little rabbit to squeeze underneath.",
+            "is_detail": False,
+        }
+        rule_door = planner.detect_overlap_reason(q_door_src, q_door_dst, ignore_tokens=char_tokens)
+        self.assertIsNotNone(rule_door)
+        self.assertTrue(rule_door.startswith("cross_leak("), rule_door)
+        self.assertIn("door", rule_door)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,13 @@ if str(ROOT) not in sys.path:
 
 import config
 from agents.interviewer import YES_NO_STARTS
-from agents.planner import QUOTA, _norm
+from agents.planner import (
+    CROSS_LEAK_GENERIC_WORDS,
+    QUOTA,
+    _norm,
+    _strip_optional,
+    extract_character_tokens,
+)
 
 # Sabit eşikler ve yardımcı kümeler
 SHORT_EVIDENCE_MIN_WORDS = 5
@@ -241,7 +247,12 @@ def _jaccard(tokens_a: set[str], tokens_b: set[str]) -> float:
     return len(tokens_a & tokens_b) / len(tokens_a | tokens_b)
 
 
-def evaluate_questions(questions: list[dict], norm_book: str) -> dict:
+def evaluate_questions(
+    questions: list[dict],
+    norm_book: str,
+    *,
+    ignore_tokens: set[str] | None = None,
+) -> dict:
     """Soru seti kalite metriklerini deterministik olarak hesapla."""
     total = len(questions)
     level_counts = Counter(q.get("level", "unknown") for q in questions)
@@ -307,31 +318,71 @@ def evaluate_questions(questions: list[dict], norm_book: str) -> dict:
         norm_evidences.append((qid, ev_norm))
         token_sets.append(set(_tokens(ev_raw)))
 
-    # Aynı veya yüksek örtüşmeli kanıtı paylaşan yinelenen soru çiftleri
+    # Aynı veya yüksek örtüşmeli kanıt, referans containment ve cross-leak çiftleri
+    ignored = ignore_tokens or set()
+    ref_token_sets = [
+        set(_content_tokens(_strip_optional(str(q.get("reference_answer", ""))))) - ignored
+        for q in questions
+    ]
+    q_token_sets = [
+        set(_content_tokens(str(q.get("text", "")))) - ignored
+        for q in questions
+    ]
+
     duplicate_pairs = []
+    ref_overlap_pairs = []
+    cross_leak_pairs = []
     for i in range(total):
         id_a, ev_a = norm_evidences[i]
-        if not ev_a:
-            continue
         for j in range(i + 1, total):
             id_b, ev_b = norm_evidences[j]
-            if not ev_b:
+            if ev_a and ev_b:
+                jac = _jaccard(token_sets[i], token_sets[j])
+                reason = None
+                if ev_a == ev_b:
+                    reason = "exact"
+                elif ev_a in ev_b or ev_b in ev_a:
+                    reason = "substring"
+                elif jac >= DUPLICATE_EVIDENCE_JACCARD:
+                    reason = "jaccard"
+                if reason:
+                    duplicate_pairs.append({
+                        "id1": id_a,
+                        "id2": id_b,
+                        "reason": reason,
+                        "jaccard": round(jac, 4),
+                    })
+
+            ra, rb = ref_token_sets[i], ref_token_sets[j]
+            if ra and rb:
+                shared = ra & rb
+                cont = len(shared) / min(len(ra), len(rb))
+                if (
+                    len(shared) >= config.PLANNER_DEDUP_REF_MIN_SHARED
+                    and cont >= config.PLANNER_DEDUP_REF_CONTAINMENT
+                ):
+                    ref_overlap_pairs.append({
+                        "id1": id_a,
+                        "id2": id_b,
+                        "containment": round(cont, 4),
+                        "shared": sorted(shared),
+                    })
+
+        for j in range(total):
+            if i == j:
                 continue
-            jac = _jaccard(token_sets[i], token_sets[j])
-            reason = None
-            if ev_a == ev_b:
-                reason = "exact"
-            elif ev_a in ev_b or ev_b in ev_a:
-                reason = "substring"
-            elif jac >= DUPLICATE_EVIDENCE_JACCARD:
-                reason = "jaccard"
-            if reason:
-                duplicate_pairs.append({
-                    "id1": id_a,
-                    "id2": id_b,
-                    "reason": reason,
-                    "jaccard": round(jac, 4),
-                })
+            q_src = q_token_sets[i] - CROSS_LEAK_GENERIC_WORDS
+            r_novel = (ref_token_sets[j] - q_token_sets[j]) - CROSS_LEAK_GENERIC_WORDS
+            if q_src and len(r_novel) >= config.PLANNER_CROSS_LEAK_MIN_NOVEL:
+                leaked = q_src & r_novel
+                ratio = len(leaked) / len(r_novel)
+                if ratio >= config.PLANNER_CROSS_LEAK_OVERLAP:
+                    cross_leak_pairs.append({
+                        "from_id": id_a,
+                        "to_id": norm_evidences[j][0],
+                        "overlap": round(ratio, 4),
+                        "leaked": sorted(leaked),
+                    })
 
     return {
         "total_questions": total,
@@ -348,6 +399,10 @@ def evaluate_questions(questions: list[dict], norm_book: str) -> dict:
         "duplicate_evidence_jaccard_threshold": DUPLICATE_EVIDENCE_JACCARD,
         "duplicate_evidence_count": len(duplicate_pairs),
         "duplicate_evidence_pairs": duplicate_pairs,
+        "ref_overlap_count": len(ref_overlap_pairs),
+        "ref_overlap_pairs": ref_overlap_pairs,
+        "cross_leak_count": len(cross_leak_pairs),
+        "cross_leak_pairs": cross_leak_pairs,
         "yes_no_question_count": len(yes_no_ids),
         "yes_no_question_ids": yes_no_ids,
         "max_reference_answer_words": MAX_REF_ANSWER_WORDS,
@@ -403,6 +458,8 @@ def _print_summary(slug: str, report: dict) -> None:
     print(f"  evidence_paragraph filled:  {qm['evidence_paragraph_filled_count']}/{qm['total_questions']} ({qm['evidence_paragraph_filled_rate']*100:.1f}%) | max_words={qm['evidence_paragraph_max_words']} (over_limit={qm['evidence_paragraph_over_limit_ids']})")
     print(f"  Short evidence (<{qm['short_evidence_threshold']} words):  {qm['short_evidence_count']} {qm['short_evidence_ids']}")
     print(f"  Duplicate evidence pairs:   {qm['duplicate_evidence_count']} {[(p['id1'], p['id2'], p['reason']) for p in qm['duplicate_evidence_pairs']]}")
+    print(f"  Ref containment pairs:      {qm['ref_overlap_count']} {[(p['id1'], p['id2'], p['containment']) for p in qm['ref_overlap_pairs']]}")
+    print(f"  Cross-leak pairs:           {qm['cross_leak_count']} {[(p['from_id'], p['to_id'], p['overlap']) for p in qm['cross_leak_pairs']]}")
     print(f"  Yes/No questions:           {qm['yes_no_question_count']} {qm['yes_no_question_ids']}")
     print(f"  Ref answer >{qm['max_reference_answer_words']} words:       {qm['long_reference_answer_count']} {qm['long_reference_answer_ids']} | excl. optional: {qm['long_reference_answer_without_optional_count']} {qm['long_reference_answer_without_optional_ids']}")
     print(f"  review_ok=False leaked:     {qm['review_failed_leaked_count']} {qm['review_failed_leaked_ids']} | missing field: {qm['review_field_missing_count']} | roundtrip_ok=False: {qm['roundtrip_failed_count']} {qm['roundtrip_failed_ids']}")
@@ -430,7 +487,8 @@ def main() -> None:
     questions = json.loads(questions_path.read_text(encoding="utf-8"))
 
     profile_metrics, norm_book = evaluate_profile(profile)
-    question_metrics = evaluate_questions(questions, norm_book)
+    char_tokens = extract_character_tokens(profile)
+    question_metrics = evaluate_questions(questions, norm_book, ignore_tokens=char_tokens)
 
     report = {
         "slug": args.slug,

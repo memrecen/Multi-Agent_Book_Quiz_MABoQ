@@ -33,8 +33,13 @@ def summarize(history: list[dict]) -> dict:
     for lv in LEVELS:
         if by_level[lv]:
             avg = sum(by_level[lv]) / len(by_level[lv])
-            levels[lv] = {"average": round(avg, 2), "label": label(avg),
-                          "n_questions": len(by_level[lv])}
+            n_q = len(by_level[lv])
+            levels[lv] = {
+                "average": round(avg, 2),
+                "label": label(avg),
+                "n_questions": n_q,
+                "low_confidence": n_q < 2,
+            }
 
     scored_questions = len(all_scores)
     if scored_questions == 0:

@@ -21,6 +21,8 @@ Rules:
 - List as strengths only categories labeled High or Medium. Put categories
   labeled Low under suggestions for growth.
 - Only mention categories that appear in the summary.
+- If a category has "low_confidence": true (only 1 question), gently note that
+  the label is preliminary because it is based on a single question.
 - In the overall impression, mention the "read_signal" in your own words.
 
 SUMMARY:

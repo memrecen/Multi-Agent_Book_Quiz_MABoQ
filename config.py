@@ -75,6 +75,8 @@ LLM_APP_TITLE = _env_str("LLM_APP_TITLE", "MABQ")
 LLM_PRESET = _env_str("LLM_PRESET", "")
 ACTIVE_LLM_PRESET = ""
 LLM_EXTRA_BODY: dict = {}
+ALLOW_CLOUD_QUIZ = _env_bool("ALLOW_CLOUD_QUIZ", False)     # Canlı quiz'de bulut API kilidi (varsayılan kapalı)
+SESSIONS_DIR = _env_str("MABQ_SESSIONS_DIR", "data/sessions")
 
 # İsimli LLM model kısayolları (şifresiz katalog; anahtarlar yalnızca ortam değişkenlerinden okunur)
 LLM_PRESETS: dict[str, dict] = {
@@ -278,7 +280,7 @@ if LLM_PRESET:
     apply_llm_preset(LLM_PRESET)
 
 
-NUM_QUESTIONS = 8
+NUM_QUESTIONS = 9
 MAX_FOLLOWUPS = 1         # soru başına takip hakkı
 EVAL_VOTES = 1            # 3 yaparsan değerlendirici 3 kez çalışır, medyan alınır
 OUTPUT_LANGUAGE = "English"  # rapor dili ("Turkish" yapabilirsin)
@@ -306,6 +308,10 @@ PLANNER_MAX_REF_WORDS = 15         # (optional: ...) hariç çekirdek referans c
 PLANNER_MAX_REF_WORDS_TOTAL = 22   # (optional: ...) dahil toplam referans cevap kelime tavanı
 PLANNER_DEDUP_EVIDENCE_JACCARD = 0.60   # kanıt tekilleştirme Jaccard eşiği (eval_pipeline ile aynı)
 PLANNER_DEDUP_QUESTION_JACCARD = 0.70   # soru metni tekilleştirme Jaccard eşiği
+PLANNER_DEDUP_REF_CONTAINMENT = 0.50    # referans cevap kapsama (containment) tekilleştirme eşiği
+PLANNER_DEDUP_REF_MIN_SHARED = 2        # referans containment için en az ortak (karakter adı dışı) kelime
+PLANNER_CROSS_LEAK_OVERLAP = 0.50       # bir sorunun başka sorunun yeni cevap kelimelerini ele verme eşiği
+PLANNER_CROSS_LEAK_MIN_NOVEL = 2        # cross-leak hesabı için referanstaki minimum yeni anlamlı kelime
 PLANNER_MAX_RETRY_ROUNDS = 2       # eksik seviyeler için azami hedefli retry turu
 PLANNER_ROUNDTRIP_MIN_OVERLAP = 0.40    # round-trip hızlı geçiş için content-token kapsama eşiği
 

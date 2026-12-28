@@ -8,8 +8,34 @@ from agents.interviewer import ask_question
 from graph import build_graph
 from llm import LLMConnectionError
 from scoring import summarize
+from session_store import (
+    build_session_record,
+    format_session_markdown,
+    is_cloud_provider,
+    is_cloud_quiz_blocked,
+    save_session_record,
+)
 
 st.title("📚 Book Buddy")
+
+if is_cloud_provider():
+    st.caption(f"Active LLM: `{config.LLM_PROVIDER}` / `{config.MODEL}` (external cloud API)")
+    if is_cloud_quiz_blocked():
+        st.error(
+            f"Cloud live quiz is blocked by default (`ALLOW_CLOUD_QUIZ=false`). "
+            f"Active provider is `{config.LLM_PROVIDER}` (`{config.MODEL}`), which would send "
+            "a child's answers to an external API.\n\n"
+            "- Recommended: keep live quizzes local (`LLM_PRESET=` empty / `local`) and use "
+            "`LLM_PREPARE_PRESET` only for offline book preparation.\n"
+            "- To explicitly allow cloud live quizzes, set `ALLOW_CLOUD_QUIZ=true` in your environment or `.env`."
+        )
+        st.stop()
+    st.warning(
+        f"Privacy notice: Cloud API mode is active (`{config.LLM_PROVIDER}` / `{config.MODEL}`). "
+        "The child's answers and session transcript will be sent to the configured external API."
+    )
+else:
+    st.caption(f"Active LLM: local Ollama (`{config.MODEL}`) — data stays on this device.")
 
 books = sorted(p.stem for p in Path("data/questions").glob("*.json"))
 if not books:
@@ -17,6 +43,7 @@ if not books:
     st.stop()
 
 slug = st.selectbox("Book", books)
+save_locally = st.checkbox("Save completed session locally (`data/sessions/`)", value=True)
 
 if st.button("Start session"):
     questions = json.loads(Path(f"data/questions/{slug}.json").read_text(encoding="utf-8"))
@@ -29,9 +56,13 @@ if st.button("Start session"):
         "current_answers": [], "child_answer": "", "last_eval": {},
         "history": [], "bot_message": first, "done": False, "report": "",
     }
+    st.session_state.book_slug = slug
     st.session_state.chat = [("assistant", first)]
     st.session_state.graph = build_graph()
     st.session_state.last_warning = ""
+    st.session_state.saved_session_record = None
+    st.session_state.saved_session_path = ""
+    st.session_state.save_error = ""
 
 if "state" in st.session_state:
     for role, msg in st.session_state.chat:
@@ -79,18 +110,54 @@ if "state" in st.session_state:
                     st.session_state.last_warning = ""
                 st.rerun()
     else:
+        summary = summarize(state["history"])
+        active_slug = st.session_state.get("book_slug", slug)
+        if st.session_state.get("saved_session_record") is None:
+            record = build_session_record(active_slug, state, summary)
+            st.session_state.saved_session_record = record
+            if save_locally:
+                try:
+                    saved_path = save_session_record(record)
+                    st.session_state.saved_session_path = str(saved_path)
+                except OSError as err:
+                    st.session_state.save_error = f"Could not save session locally: {err}"
+
+        record = st.session_state.saved_session_record
         st.success("Session finished")
+        if st.session_state.get("saved_session_path"):
+            st.caption(f"Session saved locally: `{st.session_state.saved_session_path}`")
+        elif st.session_state.get("save_error"):
+            st.warning(st.session_state.save_error)
+
         failed_n = sum(
             1 for h in state["history"] if h.get("evaluation", {}).get("eval_failed")
         )
         if failed_n:
             st.warning(
                 f"{failed_n} of {len(state['history'])} answer(s) could not be "
-                "automatically scored due to a local model/connection issue."
+                "automatically scored due to a model/connection issue."
             )
+
         st.subheader("Report")
         st.write(state["report"])
+
+        col_json, col_md = st.columns(2)
+        with col_json:
+            st.download_button(
+                "Download JSON",
+                data=json.dumps(record, indent=2, ensure_ascii=False),
+                file_name=f"{active_slug}_{record['session_id']}.json",
+                mime="application/json",
+            )
+        with col_md:
+            st.download_button(
+                "Download Markdown",
+                data=format_session_markdown(record),
+                file_name=f"{active_slug}_{record['session_id']}.md",
+                mime="text/markdown",
+            )
+
         with st.expander("Scores (computed by code)"):
-            st.json(summarize(state["history"]))
+            st.json(summary)
         with st.expander("Raw evaluation log"):
             st.json(state["history"])
