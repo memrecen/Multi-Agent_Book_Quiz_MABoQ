@@ -7,7 +7,7 @@ import os
 import sys
 from collections.abc import Mapping
 
-_ENV_PREFIXES: tuple[str, ...] = ("LLM_", "LANGSMITH_")
+_ENV_PREFIXES: tuple[str, ...] = ("LLM_", "LANGSMITH_", "LANGCHAIN_")
 _ENV_EXACT: frozenset[str] = frozenset({
     "NVIDIA_API_KEY",
     "DEEPSEEK_API_KEY",

@@ -13,6 +13,7 @@ Rules:
 - ONLY use levels listed in the missing level(s) above.
 - Questions must be short, child-friendly English, ask ONE thing, and end with "?".
 - Use the characters' names from the book. Never write "the child" or "the character".
+- Never mention "the passage", "the text", "the excerpt", or "this section" in the question text; the child read the book/story, not an excerpt.
 - Never ask yes/no questions (do NOT start with Did/Do/Does/Is/Was/Were/Are/Has/Have/Had/Will/Would/Can/Could/Should/May/Might).
 - Never leak the answer inside the question text.
 - "evidence": copy 1-2 complete sentences (at least 5 words) EXACTLY from the PASSAGE, word for word.

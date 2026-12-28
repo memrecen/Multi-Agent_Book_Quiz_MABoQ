@@ -12,14 +12,35 @@ from pathlib import Path
 import config
 
 
+_TRUTHY_ENV = frozenset({"1", "true", "yes", "on"})
+
+
 def is_cloud_provider() -> bool:
     """Aktif LLM sağlayıcısı lokal Ollama dışında bir bulut API ise True döndür."""
     return str(config.LLM_PROVIDER).strip().lower() != "ollama"
 
 
+def is_tracing_enabled() -> bool:
+    """LANGSMITH_TRACING veya LANGCHAIN_TRACING_V2 açık ise True döndür."""
+    for var_name in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2"):
+        if os.getenv(var_name, "").strip().lower() in _TRUTHY_ENV:
+            return True
+    return False
+
+
+def external_egress_reasons() -> list[str]:
+    """Canlı quiz verilerinin dış sunucuya gitmesine yol açan aktif ayarları listele."""
+    reasons: list[str] = []
+    if is_cloud_provider():
+        reasons.append(f"cloud LLM provider (`{config.LLM_PROVIDER}` / `{config.MODEL}`)")
+    if is_tracing_enabled():
+        reasons.append("LangSmith/LangChain tracing (`LANGSMITH_TRACING` / `LANGCHAIN_TRACING_V2`)")
+    return reasons
+
+
 def is_cloud_quiz_blocked() -> bool:
-    """Bulut sağlayıcı aktifken ALLOW_CLOUD_QUIZ kapalıysa canlı quiz'i engelle."""
-    return is_cloud_provider() and not bool(config.ALLOW_CLOUD_QUIZ)
+    """Bulut sağlayıcı veya tracing aktifken ALLOW_CLOUD_QUIZ kapalıysa canlı quiz'i engelle."""
+    return bool(external_egress_reasons()) and not bool(config.ALLOW_CLOUD_QUIZ)
 
 
 def _safe_slug(slug: str) -> str:

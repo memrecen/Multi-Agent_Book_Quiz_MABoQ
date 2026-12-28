@@ -10,32 +10,44 @@ from llm import LLMConnectionError
 from scoring import summarize
 from session_store import (
     build_session_record,
+    external_egress_reasons,
     format_session_markdown,
     is_cloud_provider,
     is_cloud_quiz_blocked,
+    is_tracing_enabled,
     save_session_record,
 )
 
 st.title("📚 Book Buddy")
 
-if is_cloud_provider():
-    st.caption(f"Active LLM: `{config.LLM_PROVIDER}` / `{config.MODEL}` (external cloud API)")
+egress_reasons = external_egress_reasons()
+if egress_reasons:
+    reasons_text = " and ".join(egress_reasons)
+    provider_label = (
+        f"`{config.LLM_PROVIDER}` / `{config.MODEL}`"
+        if is_cloud_provider()
+        else f"local Ollama (`{config.MODEL}`)"
+    )
+    tracing_note = " + tracing enabled" if is_tracing_enabled() else ""
+    st.caption(f"Active LLM: {provider_label}{tracing_note} (external data egress active)")
     if is_cloud_quiz_blocked():
         st.error(
-            f"Cloud live quiz is blocked by default (`ALLOW_CLOUD_QUIZ=false`). "
-            f"Active provider is `{config.LLM_PROVIDER}` (`{config.MODEL}`), which would send "
-            "a child's answers to an external API.\n\n"
-            "- Recommended: keep live quizzes local (`LLM_PRESET=` empty / `local`) and use "
+            f"External live quiz is blocked by default (`ALLOW_CLOUD_QUIZ=false`). "
+            f"Active external egress: {reasons_text}, which would send a child's answers "
+            "and session state outside this device.\n\n"
+            "- Recommended: keep live quizzes local (`LLM_PRESET=` empty / `local`), "
+            "disable `LANGSMITH_TRACING` / `LANGCHAIN_TRACING_V2`, and use "
             "`LLM_PREPARE_PRESET` only for offline book preparation.\n"
-            "- To explicitly allow cloud live quizzes, set `ALLOW_CLOUD_QUIZ=true` in your environment or `.env`."
+            "- To explicitly allow cloud/traced live quizzes, set `ALLOW_CLOUD_QUIZ=true` "
+            "in your environment or `.env`."
         )
         st.stop()
     st.warning(
-        f"Privacy notice: Cloud API mode is active (`{config.LLM_PROVIDER}` / `{config.MODEL}`). "
-        "The child's answers and session transcript will be sent to the configured external API."
+        f"Privacy notice: External data egress is active ({reasons_text}). "
+        "The child's answers and session transcript may be sent to external services."
     )
 else:
-    st.caption(f"Active LLM: local Ollama (`{config.MODEL}`) — data stays on this device.")
+    st.caption(f"Active LLM: local Ollama (`{config.MODEL}`) — tracing off, data stays on this device.")
 
 books = sorted(p.stem for p in Path("data/questions").glob("*.json"))
 if not books:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -37,6 +38,30 @@ class TestCloudQuizPrivacyLock(unittest.TestCase):
         with patch.multiple(config, LLM_PROVIDER="openai_compat", ALLOW_CLOUD_QUIZ=True):
             self.assertTrue(session_store.is_cloud_provider())
             self.assertFalse(session_store.is_cloud_quiz_blocked())
+
+    def test_langsmith_and_langchain_tracing_blocked_when_allow_cloud_quiz_false(self):
+        for var_name in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2"):
+            with patch.dict(os.environ, {var_name: "true"}):
+                with patch.multiple(config, LLM_PROVIDER="ollama", ALLOW_CLOUD_QUIZ=False):
+                    self.assertFalse(session_store.is_cloud_provider())
+                    self.assertTrue(session_store.is_tracing_enabled())
+                    self.assertTrue(session_store.is_cloud_quiz_blocked())
+                    self.assertTrue(any("tracing" in r.lower() for r in session_store.external_egress_reasons()))
+
+    def test_tracing_allowed_with_reason_when_allow_cloud_quiz_true(self):
+        for var_name in ("LANGSMITH_TRACING", "LANGCHAIN_TRACING_V2"):
+            with patch.dict(os.environ, {var_name: "1"}):
+                with patch.multiple(config, LLM_PROVIDER="ollama", ALLOW_CLOUD_QUIZ=True):
+                    self.assertTrue(session_store.is_tracing_enabled())
+                    self.assertFalse(session_store.is_cloud_quiz_blocked())
+                    self.assertEqual(len(session_store.external_egress_reasons()), 1)
+
+    def test_tracing_false_does_not_block_local_ollama(self):
+        with patch.dict(os.environ, {"LANGSMITH_TRACING": "false", "LANGCHAIN_TRACING_V2": "false"}):
+            with patch.multiple(config, LLM_PROVIDER="ollama", ALLOW_CLOUD_QUIZ=False):
+                self.assertFalse(session_store.is_tracing_enabled())
+                self.assertFalse(session_store.is_cloud_quiz_blocked())
+                self.assertEqual(session_store.external_egress_reasons(), [])
 
 
 class TestSessionPersistenceAndLowConfidence(unittest.TestCase):

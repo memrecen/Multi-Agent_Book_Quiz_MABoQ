@@ -130,10 +130,11 @@ Select a prepared book, click **Start session**, and chat with **Book Buddy**. C
 
 #### Privacy & Local vs. Cloud Mode
 
-- **Default (Local Ollama):** When `LLM_PROVIDER=ollama` (default), all book text, child answers, and reports stay on your machine.
-- **Cloud API Warning:** When `LLM_PROVIDER=openai_compat` (or a cloud `LLM_PRESET` such as `ds-flash` / `nvidia1`–`nvidia3`) is active, prompts—including a child's free-text answers during a live quiz—are sent to the configured third-party API endpoint.
-- **Recommended Hybrid Setup:** Keep live quizzes local (`LLM_PRESET=` empty / `local`) and use `LLM_PREPARE_PRESET` (or `prepare_book.py --preset ...`) only for offline book preparation.
-- **Safety Lock (`ALLOW_CLOUD_QUIZ`):** Defaults to `false`. `app.py` blocks starting a live quiz against a cloud provider unless you explicitly set `ALLOW_CLOUD_QUIZ=true` in your environment / `.env`.
+- **Default (Local Ollama):** When `LLM_PROVIDER=ollama` (default) and tracing is disabled, all book text, child answers, and reports stay on your machine.
+- **Cloud API & Tracing Warning:** When `LLM_PROVIDER=openai_compat` (or a cloud `LLM_PRESET` such as `ds-flash` / `nvidia1`–`nvidia3`) is active, or when LangSmith/LangChain tracing (`LANGSMITH_TRACING` or `LANGCHAIN_TRACING_V2`) is enabled, prompts and graph state—including a child's free-text answers during a live quiz—are sent to external third-party services.
+- **Recommended Hybrid Setup:** Keep live quizzes local (`LLM_PRESET=` empty / `local`) with tracing disabled, and use `LLM_PREPARE_PRESET` (or `prepare_book.py --preset ...`) only for offline book preparation.
+- **Safety Lock (`ALLOW_CLOUD_QUIZ`):** Defaults to `false`. `app.py` blocks starting a live quiz when a cloud provider or LangSmith/LangChain tracing is active unless you explicitly set `ALLOW_CLOUD_QUIZ=true` in your environment / `.env`.
+- **LangGraph Studio Note:** `langgraph dev` (`studio_graph.py`) is a developer debugging entrypoint and **does not enforce** the `ALLOW_CLOUD_QUIZ` lock; ensure local settings and disabled tracing before testing with real child data in Studio.
 
 ### 3. Run Evaluator Benchmarks
 

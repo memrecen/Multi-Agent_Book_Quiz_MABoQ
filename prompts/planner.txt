@@ -14,6 +14,7 @@ question for it.
 Rules:
 - Questions are short, in simple child-friendly English, ask ONE thing, and MUST end with "?".
 - Use the characters' names from the book. Never write "the child" or "the character".
+- Never mention "the passage", "the text", "the excerpt", or "this section" in the question text; the child read the book/story, not an excerpt.
 - Only ask about things that really happen in the PASSAGE. Never mention anything
   that is not in it.
 - Never ask yes/no (closed-ended) questions. Do NOT start a question with:
