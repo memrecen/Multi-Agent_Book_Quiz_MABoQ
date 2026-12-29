@@ -17,7 +17,7 @@
   - Graceful fallbacks across evaluator (`eval_failed=True`), interviewer, reporter, LangGraph routing, Streamlit UI, and `prepare_book.py` CLI.
   - `scoring.summarize` excludes `eval_failed=True` items from level/overall averages so model errors never penalize a child's score.
 - **Stateful Conversation Flow & UI**: LangGraph state machine (`graph.py`) and Streamlit **Book Buddy** chat interface (`app.py`).
-- **Evaluation & Verification Suite (`eval/`)**: Evaluator benchmark harness (`eval/run_eval.py`), offline profile/question quality metrics (`eval/eval_pipeline.py`), and 4 LLM-free deterministic unit test suites.
+- **Evaluation & Verification Suite (`eval/`)**: Evaluator benchmark harness (`eval/run_eval.py`), offline profile/question quality metrics (`eval/eval_pipeline.py`), and 13 LLM-free deterministic unit test suites (168 unit tests).
 
 ## Evaluator Benchmark Results (`qwen3:8b`, `votes=1`)
 
@@ -34,35 +34,57 @@
 
 ```text
 MABQ/
+├── .streamlit/
+│   └── config.toml                # Streamlit light child-friendly theme settings
 ├── agents/
-│   ├── analyzer.py              # Smart chunking, grounding, Map-Reduce, atomic checkpoints
-│   ├── planner.py               # Prefilter, dedup, strict review, lazy round-trip, retry
-│   ├── interviewer.py           # Child-friendly questioning and safe follow-up hints
-│   ├── evaluator.py             # Checklist/rubric scoring (0-2), pure dont-know short-circuit
-│   └── reporter.py              # Final report generation + offline fallback report
-├── prompts/                     # English prompt templates with {{placeholder}} variables
+│   ├── analyzer.py                # Smart chunking, grounding, Map-Reduce, atomic checkpoints
+│   ├── planner.py                 # Prefilter, dedup, strict review, lazy round-trip, retry
+│   ├── interviewer.py             # Child-friendly questioning and safe follow-up hints
+│   ├── evaluator.py               # Checklist/rubric scoring (0-2), pure dont-know short-circuit
+│   └── reporter.py                # Final report generation + offline fallback report
+├── assets/                        # Local mascot illustrations (owl.png, owl_thinking.png)
+├── prompts/                       # 13 English prompt templates with {{placeholder}} variables
 ├── data/
-│   ├── books/                   # Input book texts (.txt)
-│   ├── profiles/                # Generated book profiles (.json) + .checkpoints/
-│   └── questions/               # Generated / curated question sets (.json)
+│   ├── books/                     # Input book texts (.txt)
+│   ├── profiles/                  # Generated book profiles (.json) + .checkpoints/
+│   ├── questions/                 # Generated / curated question sets (.json)
+│   └── sessions/                  # Saved local quiz sessions (.json, git-ignored)
 ├── eval/
-│   ├── eval_pipeline.py         # Offline Analyzer & Planner quality metrics CLI
-│   ├── run_eval.py              # Evaluator benchmark CLI (--mode, --test-set, --tag)
-│   ├── test_set.csv             # Calibration / Dev Set (peter_rabbit, 44 rows)
-│   ├── test_set_holdout.csv     # Blind cross-book holdout set (alice_wonderland_faz4, 28 rows)
-│   ├── test_analyzer_unit.py    # Deterministic Analyzer unit tests
-│   ├── test_planner_unit.py     # Deterministic Planner unit tests
-│   ├── test_evaluator_unit.py   # Deterministic Evaluator & graph unit tests
-│   ├── test_resilience_unit.py  # Deterministic Resilience, scoring & holdout unit tests
-│   └── results/                 # Saved benchmark CSVs and pipeline metric JSONs
-├── app.py                       # Streamlit "Book Buddy" web UI
-├── config.py                    # Model, context window, Analyzer/Planner/Evaluator settings
-├── graph.py                     # LangGraph conversation workflow
-├── llm.py                       # Local Ollama wrapper, retry logic, and prompt renderer
-├── prepare_book.py              # CLI to analyze a book and/or generate questions
-├── schemas.py                   # Pydantic data schemas
-├── scoring.py                   # Deterministic score aggregation (excludes eval_failed)
-├── verify_questions.py          # CLI to re-verify verbatim evidence (--check-only supported)
+│   ├── _test_env.py               # Shared env-isolation helpers for deterministic tests
+│   ├── eval_pipeline.py           # Offline Analyzer & Planner quality metrics CLI
+│   ├── run_eval.py                # Evaluator benchmark CLI (--mode, --test-set, --tag)
+│   ├── test_set.csv               # Calibration / Dev Set (peter_rabbit, 44 rows)
+│   ├── test_set_holdout.csv       # Blind cross-book holdout set (alice_wonderland_faz4, 28 rows)
+│   ├── test_analyzer_unit.py      # Deterministic Analyzer unit tests
+│   ├── test_book_upload_unit.py   # Deterministic TXT/PDF upload & preparation tests
+│   ├── test_env_isolation_unit.py # Deterministic .env & subprocess isolation tests
+│   ├── test_evaluator_unit.py     # Deterministic Evaluator & graph unit tests
+│   ├── test_llm_hybrid_unit.py    # Deterministic hybrid Ollama/cloud LLM client tests
+│   ├── test_llm_presets_unit.py   # Deterministic LLM preset resolution tests
+│   ├── test_llm_speed_unit.py     # Deterministic parallel/thinking/token-cap tests
+│   ├── test_planner_unit.py       # Deterministic Planner unit tests
+│   ├── test_prepare_book_cli_unit.py # Deterministic prepare_book.py CLI tests
+│   ├── test_resilience_unit.py    # Deterministic Resilience, scoring & holdout unit tests
+│   ├── test_session_and_privacy_unit.py # Deterministic session store & privacy lock tests
+│   ├── test_studio_graph_unit.py  # Deterministic LangGraph Studio wrapper tests
+│   ├── test_ui_report_unit.py     # Deterministic UI theme, preview & PDF report tests
+│   └── results/                   # Saved benchmark CSVs and pipeline metric JSONs
+├── app.py                         # Streamlit "Book Buddy" web UI
+├── book_io.py                     # TXT/PDF book text extraction and normalization
+├── config.py                      # Model, presets, privacy lock, and pipeline settings
+├── graph.py                       # LangGraph conversation workflow
+├── langgraph.json                 # LangGraph Studio graph definition (./studio_graph.py:graph)
+├── llm.py                         # Hybrid Ollama/OpenAI-compat client, retries, prompt renderer
+├── pdf_report.py                  # Parent/teacher PDF report generator (fpdf2)
+├── prepare_book.py                # CLI & library to analyze a book and/or generate questions
+├── schemas.py                     # Pydantic data schemas
+├── scoring.py                     # Deterministic score aggregation (excludes eval_failed)
+├── session_store.py               # Local quiz session persistence under data/sessions/
+├── studio_graph.py                # LangGraph Studio debugging entrypoint
+├── ui_preview.py                  # ?preview=1 sample scenarios & saved-session previewer
+├── ui_theme.py                    # Child-friendly CSS, SVG charts, mascot loader, book listing
+├── verify_questions.py            # CLI to re-verify verbatim evidence (--check-only supported)
+├── .env.example                   # Optional environment variable & preset template
 └── requirements.txt
 ```
 
