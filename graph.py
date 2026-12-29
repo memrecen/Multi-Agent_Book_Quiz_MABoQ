@@ -47,9 +47,16 @@ def evaluate_node(state: State) -> dict:
     return {"current_answers": answers, "last_eval": ev}
 
 
+FINISH_THANK_YOU_MSG = (
+    "Thank you for chatting about the book! "
+    "You did a wonderful job sharing your thoughts."
+)
+
+
 def route(state: State) -> str:
     ev = state["last_eval"]
-    if (ev["score"] < 2 and not ev["child_said_dont_know"]
+    # Yalnızca kısmi doğru cevapta (score == 1) takip sorusu aç; yanlış/uydurma (0) cevapta sıradaki soruya geç
+    if (ev["score"] == 1 and not ev["child_said_dont_know"]
             and not ev.get("eval_failed", False)
             and state["followups_used"] < config.MAX_FOLLOWUPS):
         return "followup"
@@ -77,7 +84,7 @@ def finish_node(state: State) -> dict:
     history = _record(state)
     report = generate_report(history)
     return {"history": history, "report": report, "done": True,
-            "bot_message": "Thank you for chatting about the book! 🐛📚"}
+            "bot_message": FINISH_THANK_YOU_MSG}
 
 
 def build_graph():

@@ -363,6 +363,17 @@ class TestGraphFollowupIntegration(unittest.TestCase):
         state_dk = dict(state, last_eval={"score": 0, "child_said_dont_know": True})
         self.assertEqual(graph.route(state_dk), "next")
 
+        # Plan 23: Yanlış/uydurma cevapta (score == 0) takip sorusu açılmamalı
+        state_zero_mid = dict(state, last_eval={"score": 0, "child_said_dont_know": False})
+        self.assertEqual(graph.route(state_zero_mid), "next")
+
+        state_zero_last = dict(
+            state,
+            idx=1,
+            last_eval={"score": 0, "child_said_dont_know": False},
+        )
+        self.assertEqual(graph.route(state_zero_last), "finish")
+
 
 class TestRunEvalHelpersAndCompatibility(unittest.TestCase):
     def test_enrich_questions_with_full_book_fallback_and_immutability(self):

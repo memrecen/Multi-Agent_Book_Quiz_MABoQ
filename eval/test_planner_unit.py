@@ -187,6 +187,19 @@ class TestPrefiltersAndEvidence(unittest.TestCase):
         ok, note = planner._prefilter_candidate(cand, chunk_text)
         self.assertTrue(ok, note)
 
+    def test_meta_text_reference_rejected_in_prefilter(self):
+        chunk_text = "Mr. McGregor jumped up and ran after Peter waving a rake."
+        for phrase in ("the passage", "the text", "the excerpt", "this section"):
+            cand = {
+                "level": "recall",
+                "text": f"What did Mr. McGregor wave in {phrase}?",
+                "reference_answer": "A rake",
+                "evidence": chunk_text,
+            }
+            ok, note = planner._prefilter_candidate(cand, chunk_text)
+            self.assertFalse(ok, f"Should reject '{phrase}'")
+            self.assertIn("meta-text reference", note)
+
 
 class TestDeduplication(unittest.TestCase):
     def test_duplicate_evidence_and_questions_eliminated(self):

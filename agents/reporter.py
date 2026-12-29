@@ -79,9 +79,19 @@ def generate_report(history: list[dict]) -> str:
     if not scored_history:
         return _fallback_report(summary, history, reason="no_scored")
 
-    compact = [{"level": h["question"]["level"], "question": h["question"]["text"],
-                "child_answer": _clean(h["answer"]), "score": h["evaluation"]["score"],
-                "note": h["evaluation"]["reasoning"]} for h in scored_history]
+    compact = []
+    for h in scored_history:
+        q = h["question"]
+        item = {
+            "level": q["level"],
+            "question": q["text"],
+            "child_answer": _clean(h["answer"]),
+            "score": h["evaluation"]["score"],
+            "note": h["evaluation"]["reasoning"],
+        }
+        if q.get("chapter") is not None:
+            item["chapter"] = q["chapter"]
+        compact.append(item)
     prompt = render("reporter", language=config.OUTPUT_LANGUAGE,
                     summary=json.dumps(summary, indent=2),
                     transcript=json.dumps(compact, indent=2, ensure_ascii=False))

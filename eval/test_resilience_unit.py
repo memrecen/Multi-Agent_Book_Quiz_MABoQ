@@ -275,13 +275,14 @@ class TestLiveSessionResilience(unittest.TestCase):
 
     def test_graph_route_skips_followup_when_eval_failed(self):
         q = _sample_question()
+        # score == 1 normalde followup açar; eval_failed=True iken doğrudan next'e geçmeli
         state = {
             "questions": [q, q],
             "idx": 0,
             "followups_used": 0,
             "current_answers": ["a teacup"],
             "child_answer": "a teacup",
-            "last_eval": {"score": 0, "child_said_dont_know": False, "eval_failed": True},
+            "last_eval": {"score": 1, "child_said_dont_know": False, "eval_failed": True},
             "history": [],
             "bot_message": "",
             "done": False,

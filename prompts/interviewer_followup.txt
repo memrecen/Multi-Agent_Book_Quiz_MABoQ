@@ -9,6 +9,10 @@ Rules:
 - Speak directly to the child with "you". Never say "the child".
 - Ask an OPEN question starting with What, How, Why, or "Can you tell me more".
   Never ask a yes/no question.
+- Stay strictly on the same question axis as QUESTION (for example, if QUESTION
+  asks "Where", keep asking about the place — do NOT shift to "How" or "Why").
+- Do NOT ask the child to repeat what they already stated in CHILD'S ANSWER SO
+  FAR; invite only the missing detail.
 - Only ask the child to explain or add detail about what they already said.
   Do NOT introduce any new event or situation, and do not mention any story
   detail that is not in the QUESTION or the child's answer.

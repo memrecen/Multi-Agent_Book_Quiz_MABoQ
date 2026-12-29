@@ -7,14 +7,14 @@ import streamlit as st
 import config
 from agents.interviewer import ask_question
 from book_io import extract_text_from_bytes
-from graph import build_graph
+from graph import FINISH_THANK_YOU_MSG, build_graph, route
 from llm import LLMConnectionError
+from pdf_report import build_parent_report_pdf
 from prepare_book import derive_title, prepare_book
-from scoring import compute_score_rings, summarize
+from scoring import compute_parent_percentages, compute_score_rings, summarize
 from session_store import (
     build_session_record,
     external_egress_reasons,
-    format_session_markdown,
     is_cloud_provider,
     is_cloud_quiz_blocked,
     is_tracing_enabled,
@@ -28,11 +28,18 @@ from ui_preview import (
 )
 from ui_theme import (
     build_hero_html,
+    build_parent_rings_dashboard_html,
     build_quiz_progress_html,
     build_report_dashboard_html,
+    build_ring_animation_css,
+    build_sidebar_brand_html,
     build_theme_css,
+    build_welcome_empty_state_html,
     list_ready_books,
+    render_chat_bubble_html,
+    render_thinking_bubble_html,
     resolve_book_title,
+    slugify_filename,
 )
 
 _TRUTHY = frozenset({"1", "true", "yes", "on"})
@@ -69,6 +76,7 @@ def _start_quiz_session(
     st.session_state.graph = build_graph()
     st.session_state.last_warning = ""
     st.session_state.prep_notice = notice
+    st.session_state.failed_draft_answer = ""
     st.session_state.saved_session_record = None
     st.session_state.saved_session_path = ""
     st.session_state.save_error = ""
@@ -97,8 +105,9 @@ def _render_report_view(
     saved_locally: bool = False,
     save_error: str = "",
 ) -> None:
-    """Çocuk dostu daire grafikli rapor ekranı ve 'For teachers and parents' açılır bölümü."""
-    rings = compute_score_rings(state.get("history") or [])
+    """Üstte çocuk dostu 5'li daire pano, altta animasyonlu 1+5 ebeveyn raporu ve PDF indirme."""
+    history = state.get("history") or []
+    rings = compute_score_rings(history)
     st.html(build_report_dashboard_html(rings, book_title=book_title))
 
     failed_n = rings.get("failed_count", 0)
@@ -116,42 +125,104 @@ def _render_report_view(
         elif save_error:
             st.warning(save_error)
 
-        dl_prefix = book_slug or "session"
+        parent_metrics = compute_parent_percentages(history)
+        st.html(build_parent_rings_dashboard_html(parent_metrics))
+
+        report_text = state.get("report") or "_No written report available._"
+        st.markdown(report_text)
+
+        dl_prefix = slugify_filename(book_title, fallback=book_slug or "session")
         sid = record.get("session_id", "report")
         key_suffix = "preview" if is_preview else f"live_{sid}"
-        col_json, col_md = st.columns(2)
-        with col_json:
-            st.download_button(
-                "Download JSON",
-                data=json.dumps(record, indent=2, ensure_ascii=False),
-                file_name=f"{dl_prefix}_{sid}.json",
-                mime="application/json",
-                key=f"dl_json_{key_suffix}",
-            )
-        with col_md:
-            st.download_button(
-                "Download Markdown",
-                data=format_session_markdown(record),
-                file_name=f"{dl_prefix}_{sid}.md",
-                mime="text/markdown",
-                key=f"dl_md_{key_suffix}",
-            )
-
-        tab_written, tab_scores, tab_raw = st.tabs(
-            ["Written Report", "Scores (computed by code)", "Raw evaluation log"]
+        pdf_bytes = build_parent_report_pdf(
+            book_title=book_title,
+            parent_metrics=parent_metrics,
+            report_text=state.get("report") or "",
+            saved_at=str(record.get("saved_at") or ""),
+            session_id=str(sid),
         )
-        with tab_written:
-            st.write(state.get("report") or "_No written report available._")
-        with tab_scores:
-            st.json(summary)
-        with tab_raw:
-            st.json(state.get("history") or [])
+        st.download_button(
+            "Download PDF",
+            data=pdf_bytes,
+            file_name=f"{dl_prefix}_{sid}.pdf",
+            mime="application/pdf",
+            type="primary",
+            key=f"dl_pdf_{key_suffix}",
+        )
 
 
-st.set_page_config(page_title="Book Buddy", page_icon="📚", layout="centered")
+def _submit_child_answer(state: dict, answer: str) -> None:
+    """Çocuğun cevabını anında ekrana çiz, son soruda teşekkür + rapor hazırlama geçişiyle akışı çalıştır."""
+    st.html(render_chat_bubble_html("user", answer))
+    thinking_slot = st.empty()
+    thinking_slot.html(render_thinking_bubble_html())
+
+    state_copy = dict(state, child_answer=answer)
+    merged = dict(state_copy)
+    try:
+        for chunk in st.session_state.graph.stream(state_copy, stream_mode="updates"):
+            if not isinstance(chunk, dict):
+                continue
+            for node_name, node_update in chunk.items():
+                if isinstance(node_update, dict):
+                    merged.update(node_update)
+                if node_name == "evaluate" and route(merged) == "finish":
+                    # Son soru bitti: rapor hazırlanırken sohbet girişini gizle, teşekkür ve bekleme balonu göster
+                    thinking_slot.empty()
+                    st.html(
+                        "<style>[data-testid='stBottomBlockContainer']{display:none !important;}</style>"
+                    )
+                    st.html(render_chat_bubble_html("assistant", FINISH_THANK_YOU_MSG))
+                    thinking_slot = st.empty()
+                    thinking_slot.html(
+                        render_thinking_bubble_html("Preparing your reading report...")
+                    )
+        new_state = merged
+    except LLMConnectionError:
+        thinking_slot.empty()
+        st.session_state.failed_draft_answer = answer
+        if config.LLM_PROVIDER == "ollama":
+            st.error(
+                "Could not reach the local Ollama service. "
+                "Your answer was kept below — make sure Ollama is running and click Retry."
+            )
+        else:
+            st.error(
+                "Could not reach the LLM API service. "
+                "Your answer was kept below — check your API settings/connection and click Retry."
+            )
+    except Exception as err:
+        thinking_slot.empty()
+        st.session_state.failed_draft_answer = answer
+        st.error(f"An unexpected error occurred while processing your answer: {err}")
+    else:
+        thinking_slot.empty()
+        st.session_state.failed_draft_answer = ""
+        st.session_state.chat.append(("user", answer))
+        st.session_state.state = new_state
+        st.session_state.chat.append(("assistant", new_state["bot_message"]))
+        if new_state.get("last_eval", {}).get("eval_failed"):
+            if config.LLM_PROVIDER == "ollama":
+                st.session_state.last_warning = (
+                    "Automatic scoring failed for the last answer (Ollama unreachable or "
+                    "invalid model output). Continuing safely with a fallback score."
+                )
+            else:
+                st.session_state.last_warning = (
+                    "Automatic scoring failed for the last answer (LLM API unreachable or "
+                    "invalid model output). Continuing safely with a fallback score."
+                )
+        else:
+            st.session_state.last_warning = ""
+        st.rerun()
+
+
+st.set_page_config(page_title="Book Buddy", page_icon="🦉", layout="wide")
 st.html(build_theme_css())
+st.markdown(build_ring_animation_css(), unsafe_allow_html=True)
 st.html(build_hero_html())
 
+# Gizlilik kilidi sidebar ve tüm quiz/upload kontrollerinden önce çalışır
 egress_reasons = external_egress_reasons()
 if egress_reasons:
     reasons_text = " and ".join(egress_reasons)
@@ -182,6 +253,186 @@ else:
     st.caption(f"Active LLM: local Ollama (`{config.MODEL}`) — tracing off, data stays on this device.")
 
 preview_active = _is_preview_enabled()
+chosen_preview_key = "report_mixed"
+saved_files: list[dict[str, str]] = []
+
+# Sol Sidebar: Kitap seçimi, kitap yükleme, yerel kayıt ve aktifse önizleme seçicisi
+with st.sidebar:
+    st.html(build_sidebar_brand_html())
+
+    if preview_active:
+        saved_files = list_saved_session_files()
+        scenario_keys = list(PREVIEW_SCENARIOS.keys()) + [
+            f"saved::{i}" for i in range(len(saved_files))
+        ]
+        scenario_labels = dict(PREVIEW_SCENARIOS)
+        for idx_sf, sf in enumerate(saved_files):
+            scenario_labels[f"saved::{idx_sf}"] = sf["label"]
+
+        chosen_preview_key = st.selectbox(
+            "Preview scenario",
+            options=scenario_keys,
+            format_func=lambda k: scenario_labels[k],
+            index=scenario_keys.index("report_mixed"),
+            key="mabq_preview_scenario",
+        )
+        if st.button("Exit preview", key="mabq_exit_preview", use_container_width=True):
+            if "preview" in st.query_params:
+                del st.query_params["preview"]
+            st.rerun()
+        st.divider()
+
+    tab_ready, tab_upload = st.tabs(["Ready Books", "Upload"])
+
+    with tab_ready:
+        ready_books = list_ready_books()
+        if not ready_books:
+            st.info("No prepared books yet. Upload a TXT or PDF in the Upload tab.")
+        else:
+            slug_options = [b["slug"] for b in ready_books]
+            slug_to_book = {b["slug"]: b for b in ready_books}
+
+            # Yeni eklenen kitap seçili kalsın; eski/silinmiş slug varsa ilk kitaba dön
+            if st.session_state.get("ready_book_selector") not in slug_to_book:
+                st.session_state["ready_book_selector"] = slug_options[0]
+
+            selected_slug = st.selectbox(
+                "Choose a book",
+                options=slug_options,
+                format_func=lambda s: slug_to_book[s]["display_name"],
+                key="ready_book_selector",
+            )
+            if st.button(
+                "Start session",
+                type="primary",
+                disabled=preview_active,
+                use_container_width=True,
+            ):
+                selected_book = slug_to_book[selected_slug]
+                title = selected_book["title"]
+                questions = json.loads(
+                    Path(f"data/questions/{selected_slug}.json").read_text(encoding="utf-8")
+                )
+                if not questions:
+                    st.error(f'The question set for "{title}" is empty.')
+                else:
+                    _start_quiz_session(selected_slug, questions, book_title=title)
+                    st.rerun()
+
+    with tab_upload:
+        uploaded = st.file_uploader(
+            "Upload a TXT or PDF book",
+            type=["txt", "pdf"],
+            help="Scanned/image-only PDFs are not supported (no OCR). Identical files are reused automatically.",
+            disabled=preview_active,
+        )
+        if uploaded is not None and not preview_active:
+            default_title = derive_title(uploaded.name)
+            book_title = st.text_input("Book title (optional)", value=default_title)
+            if st.button(
+                "Prepare & Start Quiz",
+                type="primary",
+                use_container_width=True,
+            ):
+                try:
+                    extracted_text = extract_text_from_bytes(uploaded.name, uploaded.getvalue())
+                except (ValueError, RuntimeError) as err:
+                    st.error(str(err))
+                else:
+                    wait_notice = st.empty()
+                    wait_notice.info(
+                        "Preparing your book... Please keep this tab open until it finishes."
+                    )
+                    progress_bar = st.progress(0.0)
+                    status_box = st.status("Preparing book...", expanded=True)
+                    status_text = status_box.empty()
+
+                    def _on_progress(stage: str, frac: float, msg: str) -> None:
+                        overall = _map_progress(stage, frac)
+                        progress_bar.progress(overall)
+                        status_text.write(msg)
+
+                    resolved_title = book_title.strip() or default_title
+                    try:
+                        result = prepare_book(
+                            text=extracted_text,
+                            source_name=uploaded.name,
+                            title=resolved_title,
+                            reuse_if_same_hash=True,
+                            progress_callback=_on_progress,
+                        )
+                    except LLMConnectionError:
+                        wait_notice.empty()
+                        status_box.update(label="Preparation interrupted", state="error")
+                        if config.LLM_PROVIDER == "ollama":
+                            st.error(
+                                "Could not reach local Ollama during book preparation. "
+                                "Make sure Ollama is running and upload the same file again to resume."
+                            )
+                        else:
+                            st.error(
+                                "Could not reach the LLM API during book preparation. "
+                                "Check your API settings and upload the same file again to resume."
+                            )
+                    except ValueError as err:
+                        wait_notice.empty()
+                        status_box.update(label="Preparation failed", state="error")
+                        st.error(str(err))
+                    except Exception as err:
+                        wait_notice.empty()
+                        status_box.update(label="Preparation failed", state="error")
+                        st.error(f"An unexpected error occurred while preparing the book: {err}")
+                    else:
+                        wait_notice.empty()
+                        questions = result.get("questions") or []
+                        if not questions:
+                            status_box.update(label="No questions generated", state="error")
+                            st.error(
+                                "No verified quiz questions could be generated from this book. "
+                                "Please try a longer or clearer text."
+                            )
+                        else:
+                            progress_bar.progress(1.0)
+                            status_box.update(label="Book ready!", state="complete")
+                            notice_parts: list[str] = []
+                            if result.get("status") == "reused_full":
+                                notice_parts.append(
+                                    "This book was already prepared earlier; loaded existing questions without re-analyzing."
+                                )
+                            if len(questions) < config.NUM_QUESTIONS:
+                                notice_parts.append(
+                                    f"Generated {len(questions)} of {config.NUM_QUESTIONS} target questions. "
+                                    f"Continuing the quiz with {len(questions)} question(s)."
+                                )
+                            # Ready Books seçicisinde yeni eklenen kitap otomatik seçili gelsin
+                            st.session_state["ready_book_selector"] = result["slug"]
+                            _start_quiz_session(
+                                result["slug"],
+                                questions,
+                                book_title=resolved_title,
+                                notice=" ".join(notice_parts),
+                            )
+                            st.rerun()
+
+    quiz_in_progress = (
+        "state" in st.session_state
+        and not bool(st.session_state.state.get("done"))
+    )
+    save_toggle_disabled = preview_active or quiz_in_progress
+    save_toggle_help = (
+        "Locked during an active quiz or preview. Saves completed sessions as JSON files in data/sessions/."
+        if save_toggle_disabled
+        else "Saves completed sessions as JSON files in data/sessions/."
+    )
+    save_locally = st.toggle(
+        "Save session locally",
+        value=True,
+        key="save_session_locally",
+        disabled=save_toggle_disabled,
+        help=save_toggle_help,
+    )
+
+# Önizleme modu (?preview=1): Canlı oturum state'ine dokunmadan tüm yeni ekranları göster
 if preview_active:
     has_live_session = "state" in st.session_state
     live_note = (
@@ -196,35 +447,15 @@ if preview_active:
         "</div>"
     )
 
-    saved_files = list_saved_session_files()
-    scenario_keys = list(PREVIEW_SCENARIOS.keys()) + [f"saved::{i}" for i in range(len(saved_files))]
-    scenario_labels = dict(PREVIEW_SCENARIOS)
-    for idx_sf, sf in enumerate(saved_files):
-        scenario_labels[f"saved::{idx_sf}"] = sf["label"]
-
-    col_sel, col_exit = st.columns([4, 1])
-    with col_sel:
-        chosen_key = st.selectbox(
-            "Preview scenario",
-            options=scenario_keys,
-            format_func=lambda k: scenario_labels[k],
-            index=scenario_keys.index("report_mixed"),
-            key="mabq_preview_scenario",
-        )
-    with col_exit:
-        st.write("")
-        if st.button("Exit preview", key="mabq_exit_preview"):
-            if "preview" in st.query_params:
-                del st.query_params["preview"]
-            st.rerun()
-
-    if chosen_key.startswith("saved::"):
-        sf_idx = int(chosen_key.split("::", 1)[1])
+    if chosen_preview_key.startswith("saved::"):
+        sf_idx = int(chosen_preview_key.split("::", 1)[1])
         payload = load_saved_session_preview(saved_files[sf_idx]["path"])
     else:
-        payload = build_preview_payload(chosen_key)
+        payload = build_preview_payload(chosen_preview_key)
 
-    if payload["mode"] == "quiz":
+    if payload["mode"] == "home":
+        st.html(build_welcome_empty_state_html())
+    elif payload["mode"] == "quiz":
         p_state = payload["state"]
         st.html(
             build_quiz_progress_html(
@@ -232,9 +463,10 @@ if preview_active:
             )
         )
         for role, msg in payload["chat"]:
-            st.chat_message(role).write(msg)
+            st.html(render_chat_bubble_html(role, msg))
+        if payload.get("show_thinking"):
+            st.html(render_thinking_bubble_html())
         st.chat_input("Preview mode — live answers are disabled here", disabled=True)
-        st.stop()
     elif payload["mode"] == "report":
         _render_report_view(
             payload["state"],
@@ -244,126 +476,12 @@ if preview_active:
             book_title=payload["book_title"],
             is_preview=True,
         )
-        st.stop()
-    # payload["mode"] == "home" ise aşağıdaki Ready Books / Upload sekmelerini gösterip canlı oturumu koruyarak dur
-
-save_locally = st.checkbox("Save completed session locally (`data/sessions/`)", value=True)
-
-tab_ready, tab_upload = st.tabs(["Ready Books", "Upload Book (TXT / PDF)"])
-
-with tab_ready:
-    ready_books = list_ready_books()
-    if not ready_books:
-        st.info("No prepared books found yet. Upload a TXT or PDF book in the next tab.")
-    else:
-        selected_book = st.selectbox(
-            "Choose a book",
-            options=ready_books,
-            format_func=lambda item: item["display_name"],
-        )
-        if st.button("Start session", type="primary", disabled=preview_active):
-            slug = selected_book["slug"]
-            title = selected_book["title"]
-            questions = json.loads(Path(f"data/questions/{slug}.json").read_text(encoding="utf-8"))
-            if not questions:
-                st.error(f"The question set for \"{title}\" is empty.")
-            else:
-                _start_quiz_session(slug, questions, book_title=title)
-                st.rerun()
-
-with tab_upload:
-    uploaded = st.file_uploader(
-        "Upload a TXT or text-based PDF book",
-        type=["txt", "pdf"],
-        help="Scanned/image-only PDFs are not supported (no OCR). Identical files are reused automatically without re-analyzing.",
-        disabled=preview_active,
-    )
-    if uploaded is not None and not preview_active:
-        default_title = derive_title(uploaded.name)
-        book_title = st.text_input("Book title (optional)", value=default_title)
-        if st.button("Prepare & Start Quiz", type="primary"):
-            try:
-                extracted_text = extract_text_from_bytes(uploaded.name, uploaded.getvalue())
-            except (ValueError, RuntimeError) as err:
-                st.error(str(err))
-            else:
-                wait_notice = st.empty()
-                wait_notice.info(
-                    "Preparing your book... Please don't click anything or close this tab until it finishes."
-                )
-                progress_bar = st.progress(0.0)
-                status_box = st.status("Preparing book...", expanded=True)
-                status_text = status_box.empty()
-
-                def _on_progress(stage: str, frac: float, msg: str) -> None:
-                    overall = _map_progress(stage, frac)
-                    progress_bar.progress(overall)
-                    status_text.write(msg)
-
-                resolved_title = book_title.strip() or default_title
-                try:
-                    result = prepare_book(
-                        text=extracted_text,
-                        source_name=uploaded.name,
-                        title=resolved_title,
-                        reuse_if_same_hash=True,
-                        progress_callback=_on_progress,
-                    )
-                except LLMConnectionError:
-                    wait_notice.empty()
-                    status_box.update(label="Preparation interrupted", state="error")
-                    if config.LLM_PROVIDER == "ollama":
-                        st.error(
-                            "Could not reach the local Ollama service during book preparation. "
-                            "Make sure Ollama is running and upload the same file again to resume from the saved checkpoint."
-                        )
-                    else:
-                        st.error(
-                            "Could not reach the LLM API service during book preparation. "
-                            "Check your API settings/connection and upload the same file again to resume from the saved checkpoint."
-                        )
-                except ValueError as err:
-                    wait_notice.empty()
-                    status_box.update(label="Preparation failed", state="error")
-                    st.error(str(err))
-                except Exception as err:
-                    wait_notice.empty()
-                    status_box.update(label="Preparation failed", state="error")
-                    st.error(f"An unexpected error occurred while preparing the book: {err}")
-                else:
-                    wait_notice.empty()
-                    questions = result.get("questions") or []
-                    if not questions:
-                        status_box.update(label="No questions generated", state="error")
-                        st.error(
-                            "No verified quiz questions could be generated from this book. "
-                            "Please try a longer or clearer text."
-                        )
-                    else:
-                        progress_bar.progress(1.0)
-                        status_box.update(label="Book ready!", state="complete")
-                        notice_parts: list[str] = []
-                        if result.get("status") == "reused_full":
-                            notice_parts.append(
-                                "This book was already prepared earlier; loaded existing questions without re-analyzing."
-                            )
-                        if len(questions) < config.NUM_QUESTIONS:
-                            notice_parts.append(
-                                f"Generated {len(questions)} of {config.NUM_QUESTIONS} target questions. "
-                                f"Continuing the quiz with {len(questions)} question(s)."
-                            )
-                        _start_quiz_session(
-                            result["slug"],
-                            questions,
-                            book_title=resolved_title,
-                            notice=" ".join(notice_parts),
-                        )
-                        st.rerun()
-
-if preview_active:
     st.stop()
 
-if "state" in st.session_state:
+# Canlı oturum ana alanı
+if "state" not in st.session_state:
+    st.html(build_welcome_empty_state_html())
+else:
     if st.session_state.get("prep_notice"):
         st.info(st.session_state.prep_notice)
 
@@ -377,51 +495,26 @@ if "state" in st.session_state:
                 state["idx"], len(state["questions"]), active_title
             )
         )
+        for role, msg in st.session_state.chat:
+            st.html(render_chat_bubble_html(role, msg))
 
-    for role, msg in st.session_state.chat:
-        st.chat_message(role).write(msg)
+        if st.session_state.get("last_warning"):
+            st.warning(st.session_state.last_warning)
 
-    if st.session_state.get("last_warning"):
-        st.warning(st.session_state.last_warning)
+        pending_retry = st.session_state.get("failed_draft_answer", "")
+        retry_clicked = False
+        if pending_retry:
+            st.info(f'Saved unsent answer: "{pending_retry}"')
+            retry_clicked = st.button("Retry last answer", type="primary")
 
-    if not state["done"]:
         answer = st.chat_input("Type your answer...")
-        if answer:
-            state_copy = dict(state, child_answer=answer)
-            try:
-                new_state = st.session_state.graph.invoke(state_copy)
-            except LLMConnectionError:
-                if config.LLM_PROVIDER == "ollama":
-                    st.error(
-                        "Could not reach the local Ollama service. "
-                        "Please make sure Ollama is running and try submitting your answer again."
-                    )
-                else:
-                    st.error(
-                        "Could not reach the LLM API service. "
-                        "Please check your API settings and connection, then try submitting your answer again."
-                    )
-            except Exception as err:
-                st.error(f"An unexpected error occurred while processing your answer: {err}")
-            else:
-                st.session_state.chat.append(("user", answer))
-                st.session_state.state = new_state
-                st.session_state.chat.append(("assistant", new_state["bot_message"]))
-                if new_state.get("last_eval", {}).get("eval_failed"):
-                    if config.LLM_PROVIDER == "ollama":
-                        st.session_state.last_warning = (
-                            "Automatic scoring failed for the last answer (Ollama unreachable or "
-                            "invalid model output). Continuing safely with a fallback score."
-                        )
-                    else:
-                        st.session_state.last_warning = (
-                            "Automatic scoring failed for the last answer (LLM API unreachable or "
-                            "invalid model output). Continuing safely with a fallback score."
-                        )
-                else:
-                    st.session_state.last_warning = ""
-                st.rerun()
+        to_send = pending_retry if retry_clicked else answer
+        if to_send:
+            _submit_child_answer(state, to_send)
     else:
+        if st.session_state.get("last_warning"):
+            st.warning(st.session_state.last_warning)
+
         summary = summarize(state["history"])
         if st.session_state.get("saved_session_record") is None:
             record = build_session_record(active_slug, state, summary)
@@ -444,3 +537,8 @@ if "state" in st.session_state:
             saved_locally=bool(st.session_state.get("saved_session_path")),
             save_error=st.session_state.get("save_error", ""),
         )
+
+        if st.session_state.get("chat"):
+            with st.expander("Conversation history", expanded=False):
+                for role, msg in st.session_state.chat:
+                    st.html(render_chat_bubble_html(role, msg))

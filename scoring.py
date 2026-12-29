@@ -128,3 +128,82 @@ def compute_score_rings(history: list[dict]) -> dict:
         "scored_questions": len(all_scores),
         "failed_count": failed_count,
     }
+
+
+def _percent_entry(scores: list[int]) -> dict:
+    """Ebeveyn/öğretmen yüzdelik daire grafiği için tek kategori verisi üret."""
+    n_q = len(scores)
+    if n_q == 0:
+        return {
+            "percent": None,
+            "percent_text": "Not scored",
+            "points": None,
+            "max_points": 0,
+            "n_questions": 0,
+            "band": "unscored",
+            "low_confidence": False,
+        }
+    points = sum(scores)
+    max_points = 2 * n_q
+    avg = points / n_q
+    pct = round((points / max_points) * 100) if max_points > 0 else 0
+    return {
+        "percent": pct,
+        "percent_text": f"{pct}%",
+        "points": points,
+        "max_points": max_points,
+        "n_questions": n_q,
+        "band": label(avg).lower(),
+        "low_confidence": n_q < 2,
+    }
+
+
+def compute_parent_percentages(history: list[dict]) -> dict:
+    """Ebeveyn raporu için 1+5 animasyonlu yüzdelik daire verilerini hesapla.
+
+    - overall: Tüm puanlanan sorulardan genel okuma ve anlama yüzdesi.
+    - reading_verification: is_detail=True sorularından kitap okuma doğrulama yüzdesi.
+    - levels: recall, comprehension, inference, theme_emotion yüzdeleri.
+    - eval_failed=True kayıtları hem paydan hem paydadan hariç tutulur.
+    """
+    by_level: dict[str, list[int]] = {lv: [] for lv in LEVELS}
+    detail_scores: list[int] = []
+    all_scores: list[int] = []
+    failed_count = 0
+
+    for item in history or []:
+        ev = item.get("evaluation") or {}
+        if ev.get("eval_failed"):
+            failed_count += 1
+            continue
+        raw_score = ev.get("score")
+        if raw_score is None:
+            continue
+        score = max(0, min(2, int(raw_score)))
+        all_scores.append(score)
+        q = item.get("question") or {}
+        lv = q.get("level")
+        if lv in by_level:
+            by_level[lv].append(score)
+        if q.get("is_detail"):
+            detail_scores.append(score)
+
+    rv = _percent_entry(detail_scores)
+    if detail_scores:
+        detail_avg = sum(detail_scores) / len(detail_scores)
+        if detail_avg >= 1.5:
+            rv["signal"] = "strong signs the child read the book"
+        elif detail_avg >= 0.75:
+            rv["signal"] = "mixed signs"
+        else:
+            rv["signal"] = "weak signs; specific details were not recalled"
+    else:
+        rv["signal"] = "unknown"
+
+    return {
+        "overall": _percent_entry(all_scores),
+        "reading_verification": rv,
+        "levels": {lv: _percent_entry(by_level[lv]) for lv in LEVELS},
+        "scored_questions": len(all_scores),
+        "failed_count": failed_count,
+    }

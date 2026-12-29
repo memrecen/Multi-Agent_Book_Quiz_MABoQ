@@ -305,6 +305,9 @@ def _prefilter_candidate(cand: dict, chunk_text: str) -> tuple[bool, str]:
     if "the child" in low_q or "the character" in low_q:
         cand["evidence_verified"] = False
         return False, "prefilter: generic phrasing"
+    if any(ref in low_q for ref in ("the passage", "the text", "the excerpt", "this section")):
+        cand["evidence_verified"] = False
+        return False, "prefilter: meta-text reference"
 
     core_ref = _strip_optional(ref_raw)
     if not core_ref:
